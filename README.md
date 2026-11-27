@@ -12,6 +12,8 @@ For bundled providers, edit `adapters.json` to replace selector or label fields 
 
 For a banner observed on a specific host, add its root, identifying selector and both button selectors to `site-rules.json`. The publisher includes these records in each revision. On www.gamestop.com, the observed U.S. TrustArc banner offers “Opt-Out” for advertising data sharing and “Accept” to allow it.
 
+The November 2026 site-rule review used [Tranco list PY22J](https://tranco-list.eu/list/PY22J), anonymous browser observations, [Common Crawl CC-MAIN-2026-47](https://commoncrawl.org/) and the [Convex Works cookie banner dataset](https://huggingface.co/datasets/convexworks/cookie-banners/tree/744a274a275285f12d7eb5603594fe836f5c9252). Convex Works licenses its data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Kept extracted selectors and reduced the captured markup to regression fixtures. Each added rule selected the observed minimum and accept controls in separate offline Chrome tests. A fixture click establishes which control Kept selected. Site storage and live closure require a live observation.
+
 The signing secret is an ECDSA P-256 private key stored as the repository Actions secret `KEPT_SIGNING_KEY`. Only the matching public key ships in Kept. The workflow requires write access to the feed branch. A key change requires a trusted extension update.
 
 Upstream selector data is distributed under the Mozilla Public License 2.0. Each patch identifies its upstream Git revision. See `NOTICE.txt` and `MPL-2.0.txt`.

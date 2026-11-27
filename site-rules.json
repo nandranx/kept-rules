@@ -7,5 +7,167 @@
     "signature": "#truste-consent-track #truste-consent-buttons.no-gpc-detected button#truste-show-consent",
     "minimum": "#truste-consent-buttons button#truste-consent-required[type=button]",
     "all": "#truste-consent-buttons button#truste-consent-button[type=button]"
+  },
+  {
+    "source": "paypal-dk-cookie-banner",
+    "host": "www.paypal.com",
+    "path": "/dk/home",
+    "root": "#gdprCookieBanner",
+    "signature": "#gdprCookieBanner #manageCookiesLink",
+    "minimum": "#gdprCookieBanner #bannerDeclineButton",
+    "all": "#gdprCookieBanner #acceptAllButton"
+  },
+  {
+    "source": "stripe-cookie-banner",
+    "host": "stripe.com",
+    "path": "/en-dk",
+    "root": "div[data-testid=cookie-settings-notification]",
+    "signature": "div[data-testid=cookie-settings-notification] a[href='/en-dk/legal/cookies-policy']",
+    "minimum": "div[data-testid=cookie-settings-notification] button[data-testid=reject-button]",
+    "all": "div[data-testid=cookie-settings-notification] button[data-testid=accept-button]"
+  },
+  {
+    "source": "hubspot-cookie-banner",
+    "host": "www.hubspot.com",
+    "path": "/",
+    "root": "#hs-eu-cookie-confirmation",
+    "signature": "#hs-eu-cookie-confirmation #hs-eu-cookie-settings-button",
+    "minimum": "#hs-eu-cookie-confirmation #hs-eu-decline-button",
+    "all": "#hs-eu-cookie-confirmation #hs-eu-confirmation-button"
+  },
+  {
+    "source": "aol-didomi-banner",
+    "host": "www.aol.com",
+    "path": "/",
+    "root": "#didomi-popup",
+    "signature": "#didomi-popup div[data-testid=notice]",
+    "minimum": "#didomi-popup #didomi-notice-disagree-button[aria-label='Reject all']",
+    "all": "#didomi-popup #didomi-notice-agree-button[aria-label='Accept all']"
+  },
+  {
+    "source": "anthropic-cookie-banner",
+    "host": "www.anthropic.com",
+    "path": "/",
+    "root": "#consent-banner[data-testid=consent-banner]",
+    "signature": "#consent-banner[data-testid=consent-banner] a[href='https://www.anthropic.com/legal/cookies']",
+    "minimum": "#consent-banner[data-testid=consent-banner] button[class*='_rejectButton']",
+    "all": "#consent-banner[data-testid=consent-banner] button[class*='_acceptButton']"
+  },
+  {
+    "source": "ring-consent-banner-eu",
+    "host": "ring.com",
+    "path": "/eu/en",
+    "root": ".consent-banner--gdpr",
+    "signature": ".consent-banner--gdpr .consent-banner-copy",
+    "minimum": ".consent-banner--gdpr .consent--reject",
+    "all": ".consent-banner--gdpr .consent--accept"
+  },
+  {
+    "source": "revenuecat-iubenda-banner",
+    "host": "www.revenuecat.com",
+    "path": "/",
+    "root": "#iubenda-cs-banner",
+    "signature": "#iubenda-cs-banner .iubenda-cs-rationale",
+    "minimum": "#iubenda-cs-banner .iubenda-cs-reject-btn",
+    "all": "#iubenda-cs-banner .iubenda-cs-accept-btn"
+  },
+  {
+    "source": "quizlet-ketch-banner",
+    "host": "quizlet.com",
+    "path": "/",
+    "root": "#ketch-consent-banner",
+    "signature": "#ketch-consent-banner #banner-description",
+    "minimum": "#ketch-consent-banner #ketch-banner-button-tertiary[aria-label='Reject All']",
+    "all": "#ketch-consent-banner #ketch-banner-button-primary[aria-label='Accept All']"
+  },
+  {
+    "source": "yandex-yaru-consent",
+    "host": "ya.ru",
+    "path": "/",
+    "root": ".gdpr-popup-v3-main[role=alert]",
+    "signature": ".gdpr-popup-v3-main__main-buttons",
+    "minimum": ".gdpr-popup-v3-main[role=alert] #gdpr-popup-v3-button-mandatory",
+    "all": ".gdpr-popup-v3-main[role=alert] #gdpr-popup-v3-button-all"
+  },
+  {
+    "source": "characterai-funding-choices",
+    "host": "character.ai",
+    "path": "/",
+    "root": ".fc-dialog.fc-choice-dialog[role=dialog]",
+    "signature": ".fc-dialog.fc-choice-dialog[role=dialog] .fc-cta-manage-options[aria-label='Manage options']",
+    "minimum": ".fc-dialog.fc-choice-dialog[role=dialog] .fc-cta-do-not-consent[aria-label='Do not consent']",
+    "all": ".fc-dialog.fc-choice-dialog[role=dialog] .fc-cta-consent[aria-label='Consent']"
+  },
+  {
+    "source": "asus-cookie-consent",
+    "host": "www.asus.com",
+    "path": "/",
+    "root": ".cookie-policy-wrap-inline",
+    "signature": ".cookie-policy-wrap-inline .btn-setting[aria-label='Cookie Setting']",
+    "minimum": ".cookie-policy-wrap-inline .btn-reject[aria-label='Reject all']",
+    "all": ".cookie-policy-wrap-inline .qa-cookie-accept[aria-label='Accept all']"
+  },
+  {
+    "source": "pubmatic-ketch-banner",
+    "host": "pubmatic.com",
+    "path": "/",
+    "root": "#ketch-consent-banner",
+    "signature": "#ketch-consent-banner #banner-description",
+    "minimum": "#ketch-consent-banner #ketch-banner-button-tertiary[aria-label='Reject All']",
+    "all": "#ketch-consent-banner #ketch-banner-button-primary[aria-label='Accept All']"
+  },
+  {
+    "source": "Telekom",
+    "host": "www.telekom.com",
+    "path": "/en",
+    "root": "#promptLayerContent",
+    "signature": "#promptLayerContent button#rejectAll",
+    "minimum": "#promptLayerContent button#rejectAll",
+    "all": "#promptLayerContent button#consentAcceptAll"
+  },
+  {
+    "source": "Osano-Flickr",
+    "host": "flickr.com",
+    "path": "/",
+    "root": ".osano-cm-dialog[aria-label=\"Cookie Consent Banner\"]",
+    "signature": ".osano-cm-dialog[aria-label=\"Cookie Consent Banner\"] button.osano-cm-deny",
+    "minimum": ".osano-cm-dialog[aria-label=\"Cookie Consent Banner\"] button.osano-cm-deny",
+    "all": ".osano-cm-dialog[aria-label=\"Cookie Consent Banner\"] button.osano-cm-accept"
+  },
+  {
+    "source": "mozilla-cookie-banner",
+    "host": "www.mozilla.org",
+    "path": "/en-US/",
+    "root": "#moz-consent-banner",
+    "signature": "#moz-consent-banner .moz-consent-banner-heading",
+    "minimum": "#moz-consent-banner #moz-consent-banner-button-reject",
+    "all": "#moz-consent-banner #moz-consent-banner-button-accept"
+  },
+  {
+    "source": "Nature",
+    "host": "www.nature.com",
+    "path": "/",
+    "root": "dialog.cc-banner[data-cc-banner]",
+    "signature": "dialog.cc-banner[data-cc-banner][aria-labelledby=cc-banner-label]",
+    "minimum": "dialog.cc-banner[data-cc-banner] button[data-cc-action=reject]",
+    "all": "dialog.cc-banner[data-cc-banner] button[data-cc-action=accept]"
+  },
+  {
+    "source": "TinyURL",
+    "host": "tinyurl.com",
+    "path": "/",
+    "root": ".tu-base-popup.cookie-consent",
+    "signature": ".tu-base-popup.cookie-consent .cookie-consent__footer",
+    "minimum": ".cookie-consent__footer button[data-test-id=\"popup-footer-button-allow-only-necessary\"]",
+    "all": ".cookie-consent__footer button[data-test-id=\"popup-footer-button-allow-all\"]"
+  },
+  {
+    "source": "Springer",
+    "host": "link.springer.com",
+    "path": "/brands/springer",
+    "root": "dialog.cc-banner[data-cc-banner]",
+    "signature": "dialog.cc-banner[data-cc-banner][aria-labelledby=cc-banner-label]",
+    "minimum": "dialog.cc-banner[data-cc-banner] button[data-cc-action=reject]",
+    "all": "dialog.cc-banner[data-cc-banner] button[data-cc-action=accept]"
   }
 ]
