@@ -169,5 +169,86 @@
     "signature": "dialog.cc-banner[data-cc-banner][aria-labelledby=cc-banner-label]",
     "minimum": "dialog.cc-banner[data-cc-banner] button[data-cc-action=reject]",
     "all": "dialog.cc-banner[data-cc-banner] button[data-cc-action=accept]"
+  },
+  {
+    "source": "ddnss-legacy-cookieconsent",
+    "host": "ddnss.de",
+    "path": "/",
+    "root": ".cc-window.cc-type-opt-in[aria-label=\"cookieconsent\"]",
+    "signature": ".cc-window.cc-type-opt-in[aria-label=\"cookieconsent\"] .cc-message",
+    "minimum": ".cc-window.cc-type-opt-in .cc-btn.cc-deny[aria-label=\"deny cookies\"]",
+    "all": ".cc-window.cc-type-opt-in .cc-btn.cc-allow[aria-label=\"allow cookies\"]"
+  },
+  {
+    "source": "time-ketch-consent-banner",
+    "host": "time.com",
+    "path": "/",
+    "root": "#ketch-consent-banner",
+    "signature": "#ketch-consent-banner #banner-description",
+    "minimum": "#ketch-consent-banner #ketch-banner-button-tertiary[aria-label=\"Reject All\"]",
+    "all": "#ketch-consent-banner #ketch-banner-button-primary[aria-label=\"Accept All\"]"
+  },
+  {
+    "source": "mediatek-hubspot-cookie-banner",
+    "host": "www.mediatek.com",
+    "path": "/",
+    "root": "#hs-eu-cookie-confirmation",
+    "signature": "#hs-eu-cookie-confirmation #hs-eu-policy-wording",
+    "minimum": "#hs-eu-cookie-confirmation #hs-eu-decline-button",
+    "all": "#hs-eu-cookie-confirmation #hs-eu-confirmation-button"
+  },
+  {
+    "source": "yandexcom-gdpr-popup",
+    "host": "yandex.com",
+    "path": "/",
+    "root": ".gdpr-popup-v3-main[role=alert]",
+    "signature": ".gdpr-popup-v3-main__main-buttons",
+    "minimum": ".gdpr-popup-v3-main[role=alert] #gdpr-popup-v3-button-mandatory",
+    "all": ".gdpr-popup-v3-main[role=alert] #gdpr-popup-v3-button-all"
+  },
+  {
+    "source": "lemonde-gdpr-lmd-wall",
+    "host": "www.lemonde.fr",
+    "path": "/en/",
+    "root": ".gdpr-lmd-wall",
+    "signature": ".gdpr-lmd-wall .gdpr-lmd-wall__content",
+    "minimum": ".gdpr-lmd-wall a[data-gdpr-expression=\"denyAll\"]",
+    "all": ".gdpr-lmd-wall button[data-gdpr-expression=\"acceptAll\"]"
+  },
+  {
+    "source": "deepseek-cookie-banner",
+    "host": "deepseek.com",
+    "path": "/en/",
+    "root": ".cookie_banner-wrap",
+    "signature": ".cookie_banner-wrap .cookie_banner-description",
+    "minimum": ".cookie_banner-wrap .cookie_banner-accept-essential-button",
+    "all": ".cookie_banner-wrap .cookie_banner-accept-all-button"
+  },
+  {
+    "source": "govbr-cookiebar",
+    "host": "www.gov.br",
+    "path": "/pt-br",
+    "root": ".br-cookiebar.default",
+    "signature": ".br-cookiebar.default .info-text",
+    "minimum": ".br-cookiebar.default button.reject-all",
+    "all": ".br-cookiebar.default button.btn-accept"
+  },
+  {
+    "source": "disqus-osano-type-bar",
+    "host": "disqus.com",
+    "path": "/",
+    "root": ".osano-cm-dialog--type_bar[aria-label=\"Cookie Consent Banner\"]",
+    "signature": ".osano-cm-dialog--type_bar[aria-label=\"Cookie Consent Banner\"] .osano-cm-message",
+    "minimum": ".osano-cm-dialog--type_bar .osano-cm-deny",
+    "all": ".osano-cm-dialog--type_bar .osano-cm-accept"
+  },
+  {
+    "source": "wyze-osano-type-bar",
+    "host": "www.wyze.com",
+    "path": "/",
+    "root": ".osano-cm-dialog--type_bar[aria-label=\"Cookie Consent Banner\"]",
+    "signature": ".osano-cm-dialog--type_bar[aria-label=\"Cookie Consent Banner\"] .osano-cm-message",
+    "minimum": ".osano-cm-dialog--type_bar .osano-cm-deny",
+    "all": ".osano-cm-dialog--type_bar .osano-cm-accept"
   }
 ]
