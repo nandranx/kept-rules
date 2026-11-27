@@ -1,0 +1,32 @@
+name: Update Kept rules
+on:
+  schedule:
+    - cron: '23 9 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: publish-kept-rules
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Read upstream rule data
+        run: git clone --quiet --depth=1 https://github.com/duckduckgo/autoconsent.git "$RUNNER_TEMP/upstream"
+      - name: Validate publisher
+        run: node --test publisher.test.cjs
+      - name: Build signed patch
+        env:
+          KEPT_SIGNING_KEY: ${{ secrets.KEPT_SIGNING_KEY }}
+        run: node build.cjs "$RUNNER_TEMP/upstream" patch-v1.json
+      - name: Publish changed rules
+        run: |
+          if ! git diff --quiet -- patch-v1.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add patch-v1.json
+            git commit -m "Update signed consent rules"
+            git push origin HEAD:main
+          fi

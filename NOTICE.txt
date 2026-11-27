@@ -1,0 +1,7 @@
+The site associations and provider-specific selector data incorporate material from DuckDuckGo Autoconsent, https://github.com/duckduckgo/autoconsent/tree/444a44f7619528770f8f84b0436dc1fec509257b. These data files are distributed in source form under Mozilla Public License 2.0, included in MPL-2.0.txt. The implementation is independent. The associations describe upstream observations and test targets, and do not certify that a banner is currently present.
+
+Additional primary references:
+https://developer.onetrust.com/onetrust/docs/common-custom-css
+https://support.cookiebot.com/hc/en-us/articles/360003921454
+https://design-system.service.gov.uk/components/cookie-banner/
+https://commission.europa.eu/cookies-policy_en

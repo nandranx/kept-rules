@@ -1,0 +1,94 @@
+[
+  {
+    "id":"dmgmedia-us", "name":"DMG Media US", "domains":["dailymail.com","dailymail.co.uk","metro.co.uk"],
+    "root":"div.mol-ads-cmp", "embedded":"iframe#mol-ads-cmp-iframe",
+    "manage":"div.mol-ads-ccpa--message > u > a", "all":"button.mol-ads-cmp--btn-primary",
+    "workflow":{
+      "entry":"form > div", "signature":"div.mol-ads-ccpa--message > u > a",
+      "minimum":[
+        {"panel":"div.mol-ads-cmp","control":"div.mol-ads-ccpa--message > u > a","labels":["View more info"]},
+        {"panel":".mol-ads-cmp--modal-dialog","control":"a.mol-ads-cmp-footer-privacy"},
+        {"panel":".mol-ads-cmp--modal-dialog","control":"button.mol-ads-cmp--btn-secondary","labels":["Opt out","Opt-out","Do not sell my personal information","Do not sell or share my personal information","Reject all","Reject all cookies"]}
+      ],
+      "all":[{"panel":"div.mol-ads-cmp","control":"button.mol-ads-cmp--btn-primary","labels":["Got it"]}]
+    }
+  },
+  {
+    "id":"ft-us", "name":"FT US privacy manager", "topHosts":["www.ft.com"],
+    "frameDomains":["consent-manager.ft.com"], "paths":["/us_pm/index.html"], "property":"31642",
+    "noticeMessage":"1535306", "settingsMessage":"1518343",
+    "root":"body",
+    "minimum":null, "all":"button.sp_choice_type_11[title='Accept Cookies']",
+    "manage":"button.sp_choice_type_12[title='Manage Cookies']",
+    "save":"button.sp_choice_type_SE[title='Save and Exit']",
+    "switches":[
+      "button.pm-toggle[role=switch][aria-label^='You can choose to block the sale and sharing']",
+      "button.pm-toggle[role=switch][aria-label^='You can use this toggle to opt out of the cookies']"
+    ]
+  },
+  {
+    "id":"ec", "name":"European Commission", "domains":["europa.eu"],
+    "root":"#cookie-consent-banner .wt-cck--container",
+    "minimum":".wt-cck--actions-button[href='#refuse']", "all":".wt-cck--actions-button[href='#accept']",
+    "confirm":".wt-cck--actions-button[href='#close']"
+  },
+  {
+    "id":"govuk", "name":"GOV.UK", "domains":["gov.uk"],
+    "root":".govuk-cookie-banner, #global-cookie-message",
+    "minimum":"button[data-reject-cookies], button[name='cookies[additional]'][value=no]",
+    "all":"button[data-accept-cookies], button[name='cookies[additional]'][value=yes]",
+    "confirm":"button[data-hide-cookie-banner], button[name='cookies[hide]'][value=yes]"
+  },
+  {
+    "id":"amazon", "name":"Amazon", "domains":["amazon.de","amazon.fr","amazon.it","amazon.es","amazon.nl","amazon.co.uk","amazon.com.be","amazon.se","amazon.pl","amazon.ie"],
+    "root":"#sp-cc, #sp-cc-wrapper", "minimum":"#sp-cc-rejectall-link", "all":"#sp-cc-accept"
+  },
+  {
+    "id":"onetrust", "name":"OneTrust",
+    "root":"#onetrust-banner-sdk, #onetrust-pc-sdk", "minimum":"#onetrust-reject-all-handler, .ot-pc-refuse-all-handler",
+    "all":"#onetrust-accept-btn-handler, #accept-recommended-btn-handler", "manage":"#onetrust-pc-btn-handler, .ot-sdk-show-settings"
+  },
+  {
+    "id":"cookiebot", "name":"Cookiebot", "root":"#CybotCookiebotDialog",
+    "minimum":"#CybotCookiebotDialogBodyLevelButtonLevelOptinDeclineAll, #CybotCookiebotDialogBodyButtonDecline",
+    "all":"#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll"
+  },
+  {
+    "id":"cookieyes", "name":"CookieYes", "root":".cky-consent-container, .cky-modal",
+    "minimum":"[data-cky-tag=reject-button], [data-cky-tag=detail-reject-button]",
+    "all":"[data-cky-tag=accept-button], [data-cky-tag=detail-accept-button]",
+    "manage":"[data-cky-tag=settings-button]"
+  },
+  {
+    "id":"cookieconsent3", "name":"CookieConsent v3", "root":"#cc-main .cm, #cc-main .pm",
+    "minimum":"button[data-role=necessary]", "all":"button[data-role=all]", "manage":"button[data-role=show]",
+    "toggle":"input.section__toggle[type=checkbox]", "save":"button[data-role=save]"
+  },
+  {
+    "id":"shopify", "name":"Shopify", "root":"#shopify-pc__banner", "minimum":"#shopify-pc__banner__btn-decline", "all":"#shopify-pc__banner__btn-accept"
+  },
+  {
+    "id":"complianz", "name":"Complianz", "root":".cmplz-cookiebanner", "minimum":".cmplz-deny", "all":".cmplz-accept"
+  },
+  {
+    "id":"cookiescript", "name":"CookieScript", "root":"#cookiescript_injected, .cookiescript_banner_container",
+    "minimum":"#cookiescript_reject", "all":"#cookiescript_accept", "manage":"#cookiescript_manage"
+  },
+  {
+    "id":"cookiehub", "name":"CookieHub", "root":".ch2-dialog, .ch2-settings", "minimum":".ch2-deny-all-btn", "all":".ch2-allow-all-btn", "manage":".ch2-open-settings-btn"
+  },
+  {
+    "id":"tarteaucitron", "name":"tarteaucitron", "root":"#tarteaucitronAlertBig",
+    "minimum":"#tarteaucitronAllDenied2", "all":"#tarteaucitronPersonalize2"
+  },
+  {
+    "id":"usercentrics", "name":"Usercentrics", "shadow":"#usercentrics-root, #usercentrics-cmp-ui",
+    "root":"[data-testid=uc-container], [role=dialog]", "minimum":"[data-testid=uc-deny-all-button], [data-action-type=deny]",
+    "all":"[data-testid=uc-accept-all-button], [data-action-type=accept]"
+  },
+  {
+    "id":"sourcepoint", "name":"Sourcepoint", "frameDomains":["privacy-mgmt.com","sp-prod.net"], "paths":["/index.html","/privacy-manager/index.html"],
+    "root":"body", "exclude":".sp_choice_type_9", "minimum":".sp_choice_type_13, .sp_choice_type_REJECT_ALL",
+    "all":".sp_choice_type_11, .sp_choice_type_ACCEPT_ALL"
+  }
+]
