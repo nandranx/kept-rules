@@ -10,6 +10,8 @@ The importer accepts a site when its upstream fixture names the host, its notice
 
 For bundled providers, edit `adapters.json` to replace selector or label fields in an existing adapter. The client fixes its domain scope, action order and number of steps. Run the publisher’s test and dispatch the workflow to apply a change before its next scheduled run.
 
+For a banner observed on a specific host, add its root, identifying selector and both button selectors to `site-rules.json`. The publisher includes these records in each revision. On www.gamestop.com, the observed U.S. TrustArc banner offers “Opt-Out” for advertising data sharing and “Accept” to allow it.
+
 The signing secret is an ECDSA P-256 private key stored as the repository Actions secret `KEPT_SIGNING_KEY`. Only the matching public key ships in Kept. The workflow requires write access to the feed branch. A key change requires a trusted extension update.
 
 Upstream selector data is distributed under the Mozilla Public License 2.0. Each patch identifies its upstream Git revision. See `NOTICE.txt` and `MPL-2.0.txt`.

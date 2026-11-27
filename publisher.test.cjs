@@ -19,12 +19,14 @@ test("daily build reflects selector changes and removals, and preserves an uncha
     execFileSync("git",["-C",tmp,"-c","user.name=Fixture","-c","user.email=fixture@example.test","commit","--allow-empty","-qm","fixture"]);
     const {privateKey,publicKey}=crypto.generateKeyPairSync("ec",{namedCurve:"prime256v1"});
     const dest=path.join(tmp,"patch.json");
+    const reviewed=require("./site-rules.json");
     assert.ok(build(tmp,dest,privateKey,{},[]));
     assert.equal(build(tmp,dest,privateKey,{},[]),false);
     write("first",".reject-new");fs.unlinkSync(path.join(dir,"second.json"));
     assert.ok(build(tmp,dest,privateKey,{},[]));
     const env=JSON.parse(fs.readFileSync(dest)),patch=JSON.parse(env.payload);
-    assert.equal(patch.revision,2);assert.deepEqual(patch.entries.map(e=>e.minimum),[".reject-new"]);
+    assert.equal(patch.revision,2);assert.equal(patch.entries[0].minimum,".reject-new");
+    assert.deepEqual(patch.entries.slice(1),reviewed);
     assert.ok(crypto.verify("sha256",Buffer.from(env.payload),{key:publicKey,dsaEncoding:"ieee-p1363"},Buffer.from(env.signature,"base64")));
   }finally{fs.rmSync(tmp,{force:true,recursive:true});}
 });

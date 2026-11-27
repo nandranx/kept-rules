@@ -1,0 +1,11 @@
+[
+  {
+    "source": "TrustArc-GameStop",
+    "host": "www.gamestop.com",
+    "path": "/",
+    "root": "#consent_blackbar #truste-consent-track",
+    "signature": "#truste-consent-track #truste-consent-buttons.no-gpc-detected button#truste-show-consent",
+    "minimum": "#truste-consent-buttons button#truste-consent-required[type=button]",
+    "all": "#truste-consent-buttons button#truste-consent-button[type=button]"
+  }
+]

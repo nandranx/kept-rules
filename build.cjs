@@ -40,6 +40,7 @@ function entries(upstream){
 function build(upstream,dest,key,adapters,rules){
   const siteRules=entries(upstream);
   if(!siteRules.length)throw Error("Upstream returned no eligible rules");
+  siteRules.push(...read(path.join(__dirname,"site-rules.json")));
   const commit=execFileSync("git",["-C",upstream,"rev-parse","HEAD"],{encoding:"utf8"}).trim();
   const envelope=fs.existsSync(dest)?read(dest):null;
   let old=null;
