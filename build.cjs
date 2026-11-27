@@ -1,7 +1,7 @@
 // Import the directly paired subset of Autoconsent. Upstream files are read as JSON only.
 const fs=require("node:fs");
 const path=require("node:path");
-const crypto=require("node:crypto");
+const {publish,authenticate}=require("./delivery.cjs");
 const {execFileSync}=require("node:child_process");
 const schema=fs.existsSync(path.join(__dirname,"patch-format.js"))?"./patch-format.js":"../extension/patch-format.js";
 require(schema);
@@ -41,20 +41,17 @@ function build(upstream,dest,key,adapters,rules){
   const siteRules=entries(upstream);
   if(!siteRules.length)throw Error("Upstream returned no eligible rules");
   const commit=execFileSync("git",["-C",upstream,"rev-parse","HEAD"],{encoding:"utf8"}).trim();
+  const envelope=fs.existsSync(dest)?read(dest):null;
   let old=null;
-  if(fs.existsSync(dest)){
-    const envelope=read(dest);
-    if(!crypto.verify("sha256",Buffer.from(envelope.payload),{key:crypto.createPublicKey(key),dsaEncoding:"ieee-p1363"},Buffer.from(envelope.signature,"base64")))throw Error("Existing feed signature is invalid");
+  if(envelope){
+    authenticate(envelope,key);
     old=KeptPatch.validate(JSON.parse(envelope.payload),rules);
   }
-  if(old && JSON.stringify([old.entries,old.adapters])===JSON.stringify([siteRules,adapters]))return false;
+  if(old && JSON.stringify([old.entries,old.adapters])===JSON.stringify([siteRules,adapters]))
+    return publish(dest,key,envelope,old);
   const patch={schema:1,revision:(old?.revision||0)+1,upstream:commit,entries:siteRules,adapters};
   KeptPatch.validate(patch,rules);
-  const payload=JSON.stringify(patch);
-  const signature=crypto.sign("sha256",Buffer.from(payload),{key,dsaEncoding:"ieee-p1363"}).toString("base64");
-  fs.writeFileSync(dest+".tmp",JSON.stringify({payload,signature})+"\n");
-  fs.renameSync(dest+".tmp",dest);
-  return true;
+  return publish(dest,key,envelope,patch);
 }
 if(require.main===module){
   const [upstream,dest]=process.argv.slice(2);

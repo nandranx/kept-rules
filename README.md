@@ -2,7 +2,9 @@
 
 The daily job checks the public DuckDuckGo Autoconsent repository at 09:23 UTC. GitHub may delay the job. The publisher reads JSON data from that checkout and publishes a revision when the eligible choices or maintained adapter fields change. It makes no requests to the catalogue websites.
 
-The signed payload in `patch-v1.json` contains cumulative changes relative to Kept’s bundled v1 adapters. A client can skip revisions and install the latest patch directly. Removed entries disappear on the next update. To revert a bad rule, publish the correction at a higher revision.
+Kept 1.4 and later checks `v2/head.json` for the signed revision and SHA-256 digest. A client with cached rules downloads the missing revisions from `v2/diffs/<revision>.json`. Each diff includes new or changed records and references to records in the previous revision. This also represents removals and changes in order.
+
+A fresh install or a client missing a published diff can use `v2/snapshots/<revision>.json`. The reconstructed rules must pass signature, schema and digest checks before the client replaces its active copy. The publisher commits the head, diffs and snapshot together and continues serving `patch-v1.json` to Kept 1.3. Correct a bad rule by publishing a higher revision.
 
 The importer accepts a site when its upstream fixture names the host, its notice can be identified with CSS, and its opt-in and opt-out actions are distinct, single clicks with recognizable consent selectors. It excludes conditional workflows, region-restricted fixtures and unsupported selector shapes. Imported records are upstream mappings. They carry no claim of live verification.
 

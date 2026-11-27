@@ -39,3 +39,31 @@ test("adapter patches preserve scope and the shipped sequence of privacy choices
   }
   assert.equal(rule.root,".old");
 });
+
+test("transport preserves the legacy envelope, publishes a stable head and encodes retained runs",()=>{
+  const {publish}=require("./delivery.cjs");
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"kept-diff-publisher-"));
+  const read=name=>JSON.parse(fs.readFileSync(path.join(tmp,name),"utf8"));
+  const patch={schema:1,revision:1,upstream:"b".repeat(40),entries:[],adapters:{sample:{root:".old"}}};
+  for(const host of ["a","b","c","d"])patch.entries.push({host:host+".example",path:"/",root:".notice",minimum:".no",all:".yes",signature:".notice",source:"sample"});
+  const {privateKey}=crypto.generateKeyPairSync("ec",{namedCurve:"prime256v1"});
+  try{
+    const dest=path.join(tmp,"patch-v1.json");
+    publish(dest,privateKey,null,patch);
+    const old=read("patch-v1.json"), head=read("v2/head.json");
+    fs.rmSync(path.join(tmp,"v2"),{recursive:true});
+    assert.ok(publish(dest,privateKey,old,patch));
+    assert.deepEqual(read("v2/snapshots/1.json"),old);assert.deepEqual(read("patch-v1.json"),old);
+    const migratedHead=read("v2/head.json");assert.equal(migratedHead.payload,head.payload);
+    assert.equal(publish(dest,privateKey,old,patch),false);assert.deepEqual(read("v2/head.json"),migratedHead);
+    const edit={...patch.entries[1],minimum:".reject-new"};
+    const target={...patch,revision:2,entries:[patch.entries[2],patch.entries[3],edit],adapters:{}};
+    publish(dest,privateKey,old,target);
+    const diff=JSON.parse(read("v2/diffs/2.json").payload);
+    assert.deepEqual(diff.entries,[[2,2],edit]);
+    assert.deepEqual(KeptDiff.apply(patch,diff).entries,target.entries);
+    assert.equal(JSON.stringify(KeptDiff.apply(patch,diff)),read("patch-v1.json").payload);
+    assert.throws(()=>KeptDiff.apply(patch,{...diff,entries:[[0,2],[1,2]]}),/Repeated/);
+    assert.throws(()=>KeptDiff.apply(patch,{...diff,entries:[[2,3]]}),/range/);
+  }finally{fs.rmSync(tmp,{recursive:true,force:true});}
+});
