@@ -3,41 +3,22 @@ on:
   schedule:
     - cron: '23 9 * * *'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      reports_only:
+        type: boolean
+        default: false
+    secrets:
+      KEPT_QUEUE_URL:
+        required: true
+      KEPT_SIGNING_KEY:
+        required: true
 permissions: {}
 concurrency:
   group: publish-kept-rules
   cancel-in-progress: false
 jobs:
-  scan:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-          ref: main
-      - name: Check for pending reports
-        id: queue
-        env:
-          KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
-        run: |
-          pending=$(python3 -B reports/worker.py pending)
-          echo "pending=$pending" >> "$GITHUB_OUTPUT"
-      - name: Prepare network-isolated browser
-        if: steps.queue.outputs.pending == 't'
-        run: |
-          npm ci --prefix reports --ignore-scripts --no-audit --no-fund
-          docker pull "$(python3 -B -c 'import sys;sys.path.insert(0,"reports");from worker import IMAGE;print(IMAGE)')"
-          python3 -B reports/selftest.py
-      - name: Process reports privately
-        if: steps.queue.outputs.pending == 't'
-        env:
-          KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
-        run: python3 -B reports/worker.py scan
   publish:
-    needs: scan
-    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -46,22 +27,36 @@ jobs:
         with:
           ref: main
       - name: Read upstream rule data
+        if: ${{ !inputs.reports_only }}
         run: git clone --quiet --depth=1 https://github.com/duckduckgo/autoconsent.git "$RUNNER_TEMP/upstream"
       - name: Validate publisher
+        if: ${{ !inputs.reports_only }}
         run: node --test publisher.test.cjs reports/promotion.test.cjs
       - name: Stage verified reports
         id: reports
-        continue-on-error: true
+        continue-on-error: ${{ !inputs.reports_only }}
         env:
           KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
         run: |
           python3 -B reports/worker.py verified > "$RUNNER_TEMP/verified.json"
-          node reports/promote.cjs prepare "$RUNNER_TEMP/verified.json" "$RUNNER_TEMP/report-receipt.json"
+          ready=$(node reports/promote.cjs prepare "$RUNNER_TEMP/verified.json" "$RUNNER_TEMP/report-receipt.json")
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+      - name: Validate report publication
+        if: inputs.reports_only && steps.reports.outputs.ready == 'true'
+        run: node --test publisher.test.cjs reports/promotion.test.cjs
       - name: Build signed patch
+        if: ${{ !inputs.reports_only || steps.reports.outputs.ready == 'true' }}
         env:
           KEPT_SIGNING_KEY: ${{ secrets.KEPT_SIGNING_KEY }}
-        run: node build.cjs "$RUNNER_TEMP/upstream" patch-v1.json
+          REPORTS_ONLY: ${{ inputs.reports_only }}
+        run: |
+          if [[ "$REPORTS_ONLY" == true ]]; then
+            node build.cjs --reports-only patch-v1.json
+          else
+            node build.cjs "$RUNNER_TEMP/upstream" patch-v1.json
+          fi
       - name: Publish changed rules
+        if: ${{ !inputs.reports_only || steps.reports.outputs.ready == 'true' }}
         run: |
           git add -- reported-rules.json patch-v1.json v2/
           if ! git diff --cached --quiet; then
@@ -71,7 +66,7 @@ jobs:
             git push origin HEAD:main
           fi
       - name: Record published revision
-        if: steps.reports.outcome == 'success'
+        if: steps.reports.outputs.ready == 'true'
         env:
           KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
         run: |

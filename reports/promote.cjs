@@ -24,6 +24,7 @@ if(require.main===module){
     const {rules,ids}=prepare(read(file),read('reported-rules.json'));
     fs.writeFileSync('reported-rules.json',JSON.stringify(rules,null,2)+'\n');
     fs.writeFileSync(target,JSON.stringify({ids}));
+    console.log(ids.length ? 'true' : 'false');
   } else if(action==='receipt'){
     const ack=read(file), patch=JSON.parse(read('patch-v1.json').payload);
     for(const rule of read('reported-rules.json'))if(!patch.entries.some(r=>JSON.stringify(r)===JSON.stringify(rule)))throw Error('Published snapshot lacks a verified rule');

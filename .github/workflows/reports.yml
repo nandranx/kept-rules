@@ -1,0 +1,90 @@
+name: Process Kept reports
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  queue:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      work: ${{ steps.check.outputs.work }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: main
+      - name: Check the private queue
+        id: check
+        env:
+          KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
+        run: |
+          work=$(python3 -B reports/worker.py work)
+          echo "work=$work" >> "$GITHUB_OUTPUT"
+
+  scan:
+    needs: queue
+    if: fromJSON(needs.queue.outputs.work).scan
+    runs-on: ubuntu-latest
+    concurrency:
+      group: kept-report-scanner
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    outputs:
+      work: ${{ steps.finish.outputs.work }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: main
+      # Another run may have drained the queue while this scanner was waiting.
+      - id: claim
+        env:
+          KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
+        run: |
+          work=$(python3 -B reports/worker.py work)
+          echo "work=$work" >> "$GITHUB_OUTPUT"
+      - name: Prepare network-isolated browser
+        if: fromJSON(steps.claim.outputs.work).scan
+        run: |
+          npm ci --prefix reports --ignore-scripts --no-audit --no-fund
+          docker pull "$(python3 -B -c 'import sys;sys.path.insert(0,"reports");from worker import IMAGE;print(IMAGE)')"
+          python3 -B reports/selftest.py
+      - name: Drain reports in arrival order
+        if: fromJSON(steps.claim.outputs.work).scan
+        env:
+          KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
+        run: python3 -B reports/worker.py scan
+      - id: finish
+        env:
+          KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
+        run: |
+          work=$(python3 -B reports/worker.py work)
+          echo "work=$work" >> "$GITHUB_OUTPUT"
+
+  publish_ready:
+    needs: queue
+    if: fromJSON(needs.queue.outputs.work).publish
+    uses: ./.github/workflows/rules.yml
+    with:
+      reports_only: true
+    permissions:
+      contents: write
+    secrets:
+      KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
+      KEPT_SIGNING_KEY: ${{ secrets.KEPT_SIGNING_KEY }}
+
+  publish_new:
+    needs: [queue, scan]
+    if: ${{ !fromJSON(needs.queue.outputs.work).publish && fromJSON(needs.scan.outputs.work || '{}').publish }}
+    uses: ./.github/workflows/rules.yml
+    with:
+      reports_only: true
+    permissions:
+      contents: write
+    secrets:
+      KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
+      KEPT_SIGNING_KEY: ${{ secrets.KEPT_SIGNING_KEY }}

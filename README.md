@@ -20,6 +20,6 @@ Upstream selector data is distributed under the Mozilla Public License 2.0. Each
 
 ## Reports from Kept
 
-The daily workflow also processes reports submitted from the extension. It visits one reported public homepage at a time and skips known broken domains. A separate signing job accepts a rule only when the scan identifies the two consent buttons, selects the minimum, and confirms the saved refusal after reload. Only generated domain rules enter this repository. The queue and unresolved issue evidence stay private.
+The report workflow checks the private queue every 10 minutes and on demand. Each submission gets a receipt. One worker claims eligible sites in arrival order until the queue is empty, including arrivals during the run. Duplicate reports share their issue’s outcome. Known broken domains stay blocked. An empty check skips the browser and publisher. Verified rules can publish while the scanner is busy. The upstream import runs separately each day. A separate signing job accepts a rule only when the scan identifies the two consent buttons, selects the minimum, and confirms the saved refusal after reload. Only generated domain rules enter this repository. The queue and unresolved issue evidence stay private.
 
 The publisher owns `reported-rules.json`. Keep it when staging a new feed implementation. The scan job uses the repository secret `KEPT_QUEUE_URL` for the private queue. Its browser container has no network interface or database credentials.

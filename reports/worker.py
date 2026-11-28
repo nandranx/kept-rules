@@ -150,13 +150,12 @@ def scan_queue():
     # Runs are serialized. An interrupted claim stays out of the live queue.
     db("""UPDATE kept_private.issues SET state='review',evidence=:'evidence'::jsonb
           WHERE state='scanning' AND run_id IS DISTINCT FROM :'run';""",run=run,evidence=json.dumps(record({'state':'review','reason':'interrupted-after-claim'})))
-    until=db("SELECT coalesce(max(id),0) FROM kept_private.issues WHERE state='queued';")
     blocked=set(db("SELECT hostname FROM kept_private.blocked_sites UNION SELECT hostname FROM kept_private.issues WHERE state='blocked';").splitlines())
     previous=0
     while True:
         rec=db("""UPDATE kept_private.issues SET state='scanning',run_id=:'run',scanned_at=now()
-         WHERE id=(SELECT id FROM kept_private.issues WHERE state='queued' AND id<=:'until'::bigint ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
-         RETURNING json_build_array(id,hostname)::text;""",run=run,until=until)
+         WHERE id=(SELECT id FROM kept_private.issues WHERE state='queued' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
+         RETURNING json_build_array(id,hostname)::text;""",run=run)
         if not rec:break
         issue,host=json.loads(rec)
         old=set(blocked)
@@ -176,9 +175,21 @@ def scan_queue():
         for h in blocked-old:
             db("INSERT INTO kept_private.blocked_sites VALUES(:'host') ON CONFLICT DO NOTHING;",host=h)
 
+def queue_status():
+    # Resolve all receipts sharing a finished issue, including reports of known failures.
+    return db("""WITH handled AS (
+        UPDATE kept_private.submissions s SET handled_at=now()
+        FROM kept_private.issues i
+        WHERE s.handled_at IS NULL AND s.issue_id=i.id AND i.state IN ('review','blocked','published')
+        RETURNING 1)
+      SELECT json_build_object(
+        'handled', (SELECT count(*) FROM handled),
+        'scan', EXISTS(SELECT 1 FROM kept_private.issues WHERE state IN ('queued','scanning')),
+        'publish', EXISTS(SELECT 1 FROM kept_private.issues WHERE state='verified'));""")
+
 if __name__=="__main__":
     if sys.argv[1]=="scan":scan_queue()
-    elif sys.argv[1]=="pending":print(db("SELECT EXISTS(SELECT 1 FROM kept_private.issues WHERE state IN ('queued','scanning'));"))
+    elif sys.argv[1]=="work":print(queue_status())
     elif sys.argv[1]=="verified":
         print(db("SELECT coalesce(json_agg(json_build_object('id',id,'host',hostname,'evidence',evidence) ORDER BY id),'[]') FROM kept_private.issues WHERE state='verified';"))
     elif sys.argv[1]=="ack":

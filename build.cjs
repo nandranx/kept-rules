@@ -56,10 +56,23 @@ function build(upstream,dest,key,adapters,rules){
   KeptPatch.validate(patch,rules);
   return publish(dest,key,envelope,patch);
 }
+function publishReported(dest,key,rules,reported) {
+  const envelope=read(dest);
+  authenticate(envelope,key);
+  const previous=KeptPatch.validate(JSON.parse(envelope.payload),rules);
+  const entries=previous.entries.filter(entry=>entry.source!=="reported-consent").concat(reported);
+  if(JSON.stringify(entries)===JSON.stringify(previous.entries))return false;
+  const next={...previous,revision:previous.revision+1,entries};
+  KeptPatch.validate(next,rules);
+  return publish(dest,key,envelope,next);
+}
 if(require.main===module){
   const [upstream,dest]=process.argv.slice(2);
   const key=process.env.KEPT_SIGNING_KEY || fs.readFileSync(process.env.KEPT_SIGNING_KEY_FILE);
   const adapters=read(path.join(__dirname,"adapters.json")), rules=read(fs.existsSync(path.join(__dirname,"adapter-slots.json"))?path.join(__dirname,"adapter-slots.json"):path.join(__dirname,"../extension/data/rules.json"));
-  console.log(build(upstream,dest,key,adapters,rules)?"Signed updated rules":"No rule changes");
+  const changed=upstream==="--reports-only"
+    ? publishReported(dest,key,rules,read(path.join(__dirname,"reported-rules.json")))
+    : build(upstream,dest,key,adapters,rules);
+  console.log(changed?"Signed updated rules":"No rule changes");
 }
-module.exports={entries,build};
+module.exports={entries,build,publishReported};
