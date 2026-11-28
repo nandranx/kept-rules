@@ -14,7 +14,7 @@ import ssl
 import subprocess
 import sys
 import time
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 HERE = Path(__file__).resolve().parent
 IMAGE = "mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d"
@@ -50,7 +50,14 @@ def request_target(raw, host, blocked):
 
 def db(query, **args):
     env=os.environ.copy()
-    env["PGDATABASE"]=env.pop("KEPT_QUEUE_URL")
+    conn=urlsplit(env.pop("KEPT_QUEUE_URL"))
+    if conn.scheme not in {"postgresql","postgres"} or not conn.username or not conn.password:
+        raise RuntimeError("Kept queue connection is not configured")
+    env.update(PGUSER=unquote(conn.username),PGPASSWORD=unquote(conn.password),
+               PGDATABASE=unquote(conn.path.lstrip("/")),PGHOST=conn.hostname,
+               PGPORT=str(conn.port or 5432),PGSSLMODE="verify-full",PGSSLROOTCERT=ssl.get_default_verify_paths().cafile or "system")
+    if "channel_binding" in parse_qs(conn.query):
+        env["PGCHANNELBINDING"]=parse_qs(conn.query)["channel_binding"][0]
     cmd=["psql","-X","-qAt","-v","ON_ERROR_STOP=1"]
     for key,value in args.items():
         cmd+=["-v",key+"="+str(value)]
