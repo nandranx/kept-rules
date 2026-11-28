@@ -19,7 +19,7 @@ test("daily build reflects selector changes and removals, and preserves an uncha
     execFileSync("git",["-C",tmp,"-c","user.name=Fixture","-c","user.email=fixture@example.test","commit","--allow-empty","-qm","fixture"]);
     const {privateKey,publicKey}=crypto.generateKeyPairSync("ec",{namedCurve:"prime256v1"});
     const dest=path.join(tmp,"patch.json");
-    const reviewed=require("./site-rules.json");
+    const reviewed=[...require("./site-rules.json"),...require("./reported-rules.json")];
     assert.ok(build(tmp,dest,privateKey,{},[]));
     assert.equal(build(tmp,dest,privateKey,{},[]),false);
     write("first",".reject-new");fs.unlinkSync(path.join(dir,"second.json"));

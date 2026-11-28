@@ -3,30 +3,80 @@ on:
   schedule:
     - cron: '23 9 * * *'
   workflow_dispatch:
-permissions:
-  contents: write
+permissions: {}
 concurrency:
   group: publish-kept-rules
   cancel-in-progress: false
 jobs:
-  publish:
+  scan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: main
+      - name: Check for pending reports
+        id: queue
+        env:
+          KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
+        run: |
+          pending=$(python3 -B reports/worker.py pending)
+          echo "pending=$pending" >> "$GITHUB_OUTPUT"
+      - name: Prepare network-isolated browser
+        if: steps.queue.outputs.pending == 't'
+        run: |
+          npm ci --prefix reports --ignore-scripts --no-audit --no-fund
+          docker pull "$(python3 -B -c 'import sys;sys.path.insert(0,"reports");from worker import IMAGE;print(IMAGE)')"
+          python3 -B reports/selftest.py
+      - name: Process reports privately
+        if: steps.queue.outputs.pending == 't'
+        env:
+          KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
+        run: python3 -B reports/worker.py scan
+  publish:
+    needs: scan
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
       - name: Read upstream rule data
         run: git clone --quiet --depth=1 https://github.com/duckduckgo/autoconsent.git "$RUNNER_TEMP/upstream"
       - name: Validate publisher
-        run: node --test publisher.test.cjs
+        run: node --test publisher.test.cjs reports/promotion.test.cjs
+      - name: Stage verified reports
+        id: reports
+        continue-on-error: true
+        env:
+          KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
+        run: |
+          python3 -B reports/worker.py verified > "$RUNNER_TEMP/verified.json"
+          node reports/promote.cjs prepare "$RUNNER_TEMP/verified.json" "$RUNNER_TEMP/report-receipt.json"
       - name: Build signed patch
         env:
           KEPT_SIGNING_KEY: ${{ secrets.KEPT_SIGNING_KEY }}
         run: node build.cjs "$RUNNER_TEMP/upstream" patch-v1.json
       - name: Publish changed rules
         run: |
-          git add -- patch-v1.json v2/
+          git add -- reported-rules.json patch-v1.json v2/
           if ! git diff --cached --quiet; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git commit -m "Update signed consent rules"
             git push origin HEAD:main
           fi
+      - name: Record published revision
+        if: steps.reports.outcome == 'success'
+        env:
+          KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
+        run: |
+          node reports/promote.cjs receipt "$RUNNER_TEMP/report-receipt.json"
+          python3 -B reports/worker.py ack "$RUNNER_TEMP/report-receipt.json"
+      - name: Surface report preparation failures
+        if: steps.reports.outcome == 'failure'
+        run: exit 1

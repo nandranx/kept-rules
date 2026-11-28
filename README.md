@@ -17,3 +17,9 @@ The November 2026 site-rule review used [Tranco list PY22J](https://tranco-list.
 The signing secret is an ECDSA P-256 private key stored as the repository Actions secret `KEPT_SIGNING_KEY`. Only the matching public key ships in Kept. The workflow requires write access to the feed branch. A key change requires a trusted extension update.
 
 Upstream selector data is distributed under the Mozilla Public License 2.0. Each patch identifies its upstream Git revision. See `NOTICE.txt` and `MPL-2.0.txt`.
+
+## Reports from Kept
+
+The daily workflow also processes reports submitted from the extension. It visits one reported public homepage at a time and skips known broken domains. A separate signing job accepts a rule only when the scan identifies the two consent buttons, selects the minimum, and confirms the saved refusal after reload. Only generated domain rules enter this repository. The queue and unresolved issue evidence stay private.
+
+The publisher owns `reported-rules.json`. Keep it when staging a new feed implementation. The scan job uses the repository secret `KEPT_QUEUE_URL` for the private queue. Its browser container has no network interface or database credentials.

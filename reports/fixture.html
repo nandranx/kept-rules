@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><title>Consent test</title><main>Test page</main>
+<template><aside id="cookie-consent">We use optional cookies.
+<button id="reject-cookies">Reject all cookies</button>
+<button id="accept-cookies">Accept all cookies</button></aside></template>
+<script>
+if (!document.cookie.includes('cookieyes-consent=')) {
+  setTimeout(() => {
+    document.body.append(document.querySelector('template').content.cloneNode(true));
+    document.getElementById('reject-cookies').onclick = () => {
+      document.cookie='cookieyes-consent=consent:no,action:yes,necessary:yes,functional:no,analytics:no,performance:no,advertisement:no; Secure; Path=/';
+      document.getElementById('cookie-consent').remove();
+    };
+  }, 80);
+}
+</script>
