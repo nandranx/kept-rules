@@ -154,7 +154,7 @@ def scan_queue():
     previous=0
     while True:
         rec=db("""UPDATE kept_private.issues SET state='scanning',run_id=:'run',scanned_at=now()
-         WHERE id=(SELECT id FROM kept_private.issues WHERE state='queued' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
+         WHERE id=(SELECT id FROM kept_private.issues WHERE state='queued' AND not_before<=now() ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
          RETURNING json_build_array(id,hostname)::text;""",run=run)
         if not rec:break
         issue,host=json.loads(rec)
@@ -184,7 +184,7 @@ def queue_status():
         RETURNING 1)
       SELECT json_build_object(
         'handled', (SELECT count(*) FROM handled),
-        'scan', EXISTS(SELECT 1 FROM kept_private.issues WHERE state IN ('queued','scanning')),
+        'scan', EXISTS(SELECT 1 FROM kept_private.issues WHERE state='scanning' OR (state='queued' AND not_before<=now())),
         'publish', EXISTS(SELECT 1 FROM kept_private.issues WHERE state='verified'));""")
 
 if __name__=="__main__":
