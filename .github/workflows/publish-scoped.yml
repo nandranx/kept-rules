@@ -1,10 +1,6 @@
 name: Publish verified scoped rules
 on:
-  workflow_dispatch:
   workflow_call:
-  push:
-    branches: [main]
-    paths: [withdrawals.json, scoped-signer.json]
 permissions: {}
 jobs:
   publish:

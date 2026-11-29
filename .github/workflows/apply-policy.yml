@@ -1,0 +1,14 @@
+name: Apply reviewed publication policy
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [withdrawals.json, scoped-signer.json]
+permissions: {}
+jobs:
+  apply:
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+      id-token: write
+    uses: ./.github/workflows/publish-scoped.yml
