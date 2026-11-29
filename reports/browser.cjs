@@ -1,14 +1,22 @@
 'use strict';
 const {chromium}=require('playwright-core');
-const fs=require('node:fs'),path=require('node:path'),readline=require('node:readline');
-const patterns=require('./patterns.js');
+const readline=require('node:readline');
+const {openProbe}=require('./trees.cjs');
 // The rendered-page audit measured 17.681 s and used 6.171 s between public navigations.
 const observationMs=17681, spacingMs=6171;
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
-function discover() {
+function discover(trees,operation,expected) {
   const p=globalThis.KeptReportPatterns;
-  const visible=e=>e.isConnected && !e.closest('[inert],[hidden],[aria-hidden=true]') && e.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) && e.getClientRects().length;
+  function visible(el) {
+    if(!el.isConnected || !el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) || !el.getClientRects().length)return false;
+    for(let node=el;node;node=node.getRootNode().host)if(node.closest('[inert],[hidden],[aria-hidden=true]'))return false;
+    return true;
+  }
+  if(operation==='hidden') {
+    const selector=p.build(location.hostname,expected.parts).root;
+    return trees.every(tree=>![...tree.querySelectorAll(selector)].some(visible));
+  }
   const nodes='button,input[type=button]';
   function hook(el,kind,tree) {
     const pairs=[['id',el.id],...p.hooks.map(k=>[k,el.getAttribute(k)]),...[...el.classList].map(v=>['class',v])];
@@ -23,11 +31,11 @@ function discover() {
     const text=p.normalize(el.innerText || el.value), aria=p.normalize(el.getAttribute('aria-label'));
     return aria && text && aria!==text ? '' : text||aria;
   }
-  const choices=[...document.querySelectorAll(nodes)];
+  const choices=trees.flatMap(tree=>[...tree.querySelectorAll(nodes)]);
   const found=[];
   for (const min of choices.filter(e=>p.negative.includes(label(e)))) {
     for(let root=min.parentElement;root && !root.matches('html,body,main,article,nav,form');root=root.parentElement){
-      const rootHook=hook(root,'root',document);
+      const rootHook=hook(root,'root',root.getRootNode());
       if (!rootHook || !visible(root)) continue;
       const words=p.normalize(root.innerText);
       if (!/\bcookies?\b/.test(words) || /subscribe|subscription|pay to|agree to (?:the|our) terms/.test(words) ||
@@ -37,10 +45,23 @@ function discover() {
       if(minimum.length!==1 || all.length!==1 || min===all[0])continue;
       const parts={root:rootHook,minimum:hook(min,'minimum',root),all:hook(all[0],'all',root)};
       const rule=p.build(location.hostname,parts);
-      if(rule){found.push({parts,minimumLabel:label(min),allLabel:label(all[0])});break;}
+      if(rule && trees.reduce((n,tree)=>n+[...tree.querySelectorAll(rule.root)].filter(visible).length,0)===1){
+        found.push({min,candidate:{parts,minimumLabel:label(min),allLabel:label(all[0])}});break;
+      }
     }
   }
-  return found.length===1 ? found[0] : null;
+  if(found.length!==1)return null;
+  const {min,candidate}=found[0];
+  if(operation==='find')return candidate;
+  if(operation!=='click' || JSON.stringify(candidate)!==JSON.stringify(expected))return false;
+  const box=min.getBoundingClientRect(), left=Math.max(0,box.left), right=Math.min(innerWidth,box.right);
+  const top=Math.max(0,box.top), bottom=Math.min(innerHeight,box.bottom);
+  if(right<=left || bottom<=top)return false;
+  for(let node=min;node;node=node.getRootNode().host){
+    if(node.closest('[aria-disabled=true]') || !node.contains(node.getRootNode().elementFromPoint((left+right)/2,(top+bottom)/2)))return false;
+  }
+  min.click();
+  return true;
 }
 
 // Return consent categories only. A default without a decision marker cannot establish a saved choice.
@@ -78,35 +99,33 @@ async function inspect(page,host,{delay=observationMs,spacing=spacingMs}={}) {
   const url='https://'+host+'/';
   const origin=new URL(url).origin;
   const start=Date.now();
-  const response=await page.goto(url,{waitUntil:'domcontentloaded'});
+  const response=await page.goto(url,{waitUntil:'domcontentloaded'}).catch(()=>null);
   if (!response?.ok() || page.url()!==url) return {state:'blocked',reason:'unavailable-route'};
-  await page.evaluate(fs.readFileSync(path.join(__dirname,'patterns.js'),'utf8'));
-  const ready=await page.waitForFunction(discover,null,{timeout:delay}).catch(()=>null);
-  if(!ready)return {state:'review',reason:'no-unambiguous-cookie-controls'};
-  const candidate=await ready.jsonValue();
-  const rule=patterns.build(host,candidate.parts);
-  const root=page.locator(rule.root),button=root.locator(rule.minimum);
-  const before=await page.evaluate(readConsent);
-  if(Object.keys(before).length)return {state:'review',reason:'minimum-already-recorded'};
-  const confirm=await page.evaluate(discover);
-  if(JSON.stringify(confirm)!==JSON.stringify(candidate))return {state:'review',reason:'controls-changed'};
-  await button.click({timeout:delay});
-  if(page.url()!==url)return {state:'review',reason:'choice-navigated'};
-  const signal=await page.waitForFunction('Object.keys(('+readConsent.toString()+')()).length > 0',null,{timeout:delay}).catch(()=>null);
-  if(!signal)return {state:'review',reason:'no-minimum-receipt'};
-  await root.waitFor({state:'hidden',timeout:delay}).catch(()=>{});
-  if(await root.isVisible() || page.url()!==url)return {state:'review',reason:'banner-remained'};
-  const after=await page.evaluate(readConsent);
-  if(!Object.keys(after).length)return {state:'review',reason:'no-minimum-receipt'};
-  await pause(Math.max(0,spacing-(Date.now()-start)));
-  const reloaded=await page.reload({waitUntil:'domcontentloaded'});
-  if(!reloaded?.ok() || page.url()!==origin+'/')return {state:'blocked',reason:'reload-unavailable'};
-  // No consent action runs on reload. Watch the full delayed-banner window.
-  await pause(delay);
-  const final=await page.evaluate(readConsent);
-  if(await root.isVisible() || JSON.stringify(after)!==JSON.stringify(final))return {state:'review',reason:'minimum-did-not-persist'};
-  return {state:'verified',reason:'paired-controls-and-persisted-minimum',parts:candidate.parts,minimumLabel:candidate.minimumLabel,
-    allLabel:candidate.allLabel,receipts:Object.keys(final).sort()};
+  const probe=await openProbe(page,discover);
+  try { return await verify(); } finally { await probe.close(); }
+  async function verify(){
+    const candidate=await probe.wait('find',null,delay);
+    if(!candidate)return {state:'review',reason:'no-unambiguous-cookie-controls'};
+    const before=await page.evaluate(readConsent);
+    if(Object.keys(before).length)return {state:'review',reason:'minimum-already-recorded'};
+    if(!await probe.inspect('click',candidate))return {state:'review',reason:'controls-changed'};
+    if(page.url()!==url)return {state:'review',reason:'choice-navigated'};
+    const signal=await page.waitForFunction('Object.keys(('+readConsent.toString()+')()).length > 0',null,{timeout:delay}).catch(()=>null);
+    if(!signal)return {state:'review',reason:'no-minimum-receipt'};
+    if(!await probe.wait('hidden',candidate,delay) || page.url()!==url)return {state:'review',reason:'banner-remained'};
+    const after=await page.evaluate(readConsent);
+    if(!Object.keys(after).length)return {state:'review',reason:'no-minimum-receipt'};
+    await pause(Math.max(0,spacing-(Date.now()-start)));
+    const reloaded=await page.reload({waitUntil:'domcontentloaded'}).catch(()=>null);
+    if(!reloaded?.ok() || page.url()!==origin+'/')return {state:'blocked',reason:'reload-unavailable'};
+    // No consent action runs on reload. Watch the full delayed-banner window.
+    await probe.reset();
+    await pause(delay);
+    const final=await page.evaluate(readConsent);
+    if(!await probe.inspect('hidden',candidate) || await probe.inspect('find') || JSON.stringify(after)!==JSON.stringify(final))return {state:'review',reason:'minimum-did-not-persist'};
+    return {state:'verified',reason:'paired-controls-and-persisted-minimum',parts:candidate.parts,minimumLabel:candidate.minimumLabel,
+      allLabel:candidate.allLabel,receipts:Object.keys(final).sort()};
+  }
 }
 module.exports={inspect,discover,readConsent};
 
@@ -131,7 +150,7 @@ async function runBrowser(host) {
       if(reply.error || stopped) return route.abort().catch(()=>{});
       return route.fulfill({status:reply.status,headers:reply.headers,body:Buffer.from(reply.body,'base64')}).catch(()=>{});
     });
-    const out=await inspect(page,host).catch(()=>({state:'blocked',reason:'unavailable-route'}));
+    const out=await inspect(page,host).catch(()=>({state:'review',reason:'scanner-interrupted'}));
     process.stdout.write(JSON.stringify({type:'result',result:stopped?{state:'blocked',reason:'access-denied-or-rate-limit'}:out})+'\n');
   } finally {lines.close();await browser.close();}
 }

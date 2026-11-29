@@ -1,0 +1,21 @@
+name: Test Kept report scanner offline
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'reports/**'
+      - '.github/workflows/scanner-test.yml'
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify a delayed closed banner and its refusal after reload
+        run: |
+          npm ci --prefix reports --ignore-scripts --no-audit --no-fund
+          docker pull "$(python3 -B -c 'import sys;sys.path.insert(0,"reports");from worker import IMAGE;print(IMAGE)')"
+          python3 -B reports/selftest.py

@@ -5,10 +5,13 @@
 <script>
 if (!document.cookie.includes('cookieyes-consent=')) {
   setTimeout(() => {
-    document.body.append(document.querySelector('template').content.cloneNode(true));
-    document.getElementById('reject-cookies').onclick = () => {
+    const host=document.createElement('div');
+    document.body.append(host);
+    const root=host.attachShadow({mode:'closed'});
+    root.append(document.querySelector('template').content.cloneNode(true));
+    root.getElementById('reject-cookies').onclick = () => {
       document.cookie='cookieyes-consent=consent:no,action:yes,necessary:yes,functional:no,analytics:no,performance:no,advertisement:no; Secure; Path=/';
-      document.getElementById('cookie-consent').remove();
+      root.getElementById('cookie-consent').remove();
     };
   }, 80);
 }
