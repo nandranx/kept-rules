@@ -33,7 +33,7 @@ globalThis.KeptDiff = (() => {
         throw Error("Invalid adapter diff");
       adapters[row.id] = row.fields;
     }
-    return {schema:1, revision:diff.to, upstream:diff.upstream, entries:expand(previous.entries,diff.entries), adapters};
+    return {schema:previous.schema, revision:diff.to, upstream:diff.upstream, entries:expand(previous.entries,diff.entries), adapters};
   }
   return {apply, adapterRows};
 })();

@@ -1,10 +1,16 @@
 name: Test Kept report scanner offline
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
   push:
     paths:
       - 'reports/**'
-      - 'build.cjs'
+      - '*.cjs'
+      - '*.js'
+      - 'checkout-feed.sh'
+      - 'withdrawals.json'
+      - '.github/workflows/publish-scoped.yml'
       - 'publisher.test.cjs'
       - '.github/workflows/rules.yml'
       - '.github/workflows/scanner-test.yml'
@@ -18,7 +24,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Test candidate review and publication gates
-        run: node --test publisher.test.cjs reports/promotion.test.cjs
+        run: |
+          node check-policy.cjs
+          node --test publisher.test.cjs reports/promotion.test.cjs
       - name: Verify a delayed closed banner and its refusal after reload
         run: |
           npm ci --prefix reports --ignore-scripts --no-audit --no-fund

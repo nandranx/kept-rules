@@ -57,29 +57,38 @@ function reviewCandidates(upstream,previous,adapters,maintained){
     if(JSON.stringify(previous.adapters[id])!==JSON.stringify(adapters[id]))changes.push({kind:"adapter",id});
   return changes;
 }
-function publishVerified(dest,key,rules,rows) {
+function publishVerified(dest,key,rules,rows,withdrawals=[],bootstrap=null) {
+  const exists=fs.existsSync(dest);
+  const envelope=exists?read(dest):bootstrap?.envelope;
+  if(!envelope)throw Error("Missing signed baseline");
+  authenticate(envelope,exists?key:bootstrap.publicKey);
+  const previous=KeptPatch.validate(JSON.parse(envelope.payload),rules);
+  if(previous.schema!==(exists?2:1))throw Error("Wrong baseline schema");
+  const {rules:entries,ids,held}=prepare(rows,previous.entries,withdrawals);
+  const changed=!exists || JSON.stringify(entries)!==JSON.stringify(previous.entries);
+  const next=changed?{...previous,schema:2,revision:previous.revision+1,entries}:previous;
+  KeptPatch.validate(next,rules);
+  if(changed)publish(dest,key,exists?envelope:null,next);
+  return {changed,ids,held,revision:next.revision};
+}
+// Legacy clients can represent removals. Never place scoped additions in their feed.
+function withdrawLegacy(dest,key,rules,withdrawals){
   const envelope=read(dest);
   authenticate(envelope,key);
   const previous=KeptPatch.validate(JSON.parse(envelope.payload),rules);
-  const reported=previous.entries.filter(entry=>entry.source==="reported-consent");
-  const verified=prepare(rows,reported);
-  if(!verified.ids.length)return false;
-  const updated=previous.entries.filter(entry=>entry.source!=="reported-consent").concat(verified.rules);
-  if(JSON.stringify(updated)===JSON.stringify(previous.entries))return false;
-  const next={...previous,revision:previous.revision+1,entries:updated};
-  KeptPatch.validate(next,rules);
-  return publish(dest,key,envelope,next);
+  if(previous.schema!==1)throw Error("Expected legacy channel");
+  const {rules:entries}=prepare([],previous.entries,withdrawals);
+  if(entries.length===previous.entries.length)return false;
+  return publish(dest,key,envelope,{...previous,revision:previous.revision+1,entries});
 }
 if(require.main===module){
   const [mode,input,dest]=process.argv.slice(2);
   if(mode==="--review"){
     const changes=reviewCandidates(input,JSON.parse(read(dest).payload),read(path.join(__dirname,"adapters.json")),read(path.join(__dirname,"site-rules.json")));
     console.log(JSON.stringify({candidatesForReview:changes},null,2));
-  }else if(mode==="--publish-verified"){
-    const key=process.env.KEPT_SIGNING_KEY || fs.readFileSync(process.env.KEPT_SIGNING_KEY_FILE);
-    const rules=read(fs.existsSync(path.join(__dirname,"adapter-slots.json"))?path.join(__dirname,"adapter-slots.json"):path.join(__dirname,"../extension/data/rules.json"));
-    const changed=publishVerified(dest,key,rules,read(input));
-    console.log(changed?"Signed verified rules":"No verified rule changes");
-  }else throw Error("Use --review or --publish-verified");
+  }else if(mode==="--withdraw-legacy"){
+    const key=fs.readFileSync(process.env.KEPT_OFFLINE_KEY_FILE);
+    withdrawLegacy(dest,key,read(path.join(__dirname,"adapter-slots.json")),read(input));
+  }else throw Error("Unknown publisher command");
 }
-module.exports={entries,reviewCandidates,publishVerified};
+module.exports={entries,reviewCandidates,publishVerified,withdrawLegacy};

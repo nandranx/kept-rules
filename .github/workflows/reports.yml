@@ -67,3 +67,13 @@ jobs:
           work=$(python3 -B reports/worker.py work)
           echo "work=$work" >> "$GITHUB_OUTPUT"
 
+  publish:
+    needs: [queue, scan]
+    if: >-
+      always() && needs.queue.result == 'success' &&
+      (fromJSON(needs.queue.outputs.work).publish ||
+       (needs.scan.result == 'success' && fromJSON(needs.scan.outputs.work).publish))
+    uses: ./.github/workflows/publish-scoped.yml
+    permissions:
+      contents: write
+      id-token: write

@@ -15,7 +15,19 @@ globalThis.KeptPatch = (() => {
     if(typeof value!=="string" || !value.includes(".") || !value.split(".").every(v=>/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(v)))return false;
     try {return new URL("https://"+value).hostname===value;}catch{return false;}
   }
-  function validEntry(e) {
+  const readerIds = ["cookieyes","cookiebot","complianz","onetrust"];
+  function exactPath(path) {
+    if(typeof path!=="string" || !path.startsWith("/") || path.startsWith("//") || /[?#\\\s]/.test(path))return false;
+    try{return new URL(path,"https://example.org").pathname===path;}catch{return false;}
+  }
+  function validEntry(e, schema=1) {
+    if (object(e) && Object.hasOwn(e,"scope")) {
+      const {scope,...legacy}=e;
+      return schema===2 && e.source==="reported-consent" && exactPath(e.path) &&
+        keys(scope,["pathMatch","verifiedModes","receiptReader"]) && scope.pathMatch==="exact" &&
+        Array.isArray(scope.verifiedModes) && scope.verifiedModes.length===1 && scope.verifiedModes[0]==="minimum" &&
+        readerIds.includes(scope.receiptReader) && validEntry(legacy);
+    }
     return keys(e,["source","host","path","root","signature","minimum","all"]) &&
       typeof e.source==="string" && /^[\w.-]+$/.test(e.source) && host(e.host) &&
       typeof e.path==="string" && e.path.startsWith("/") && !/[?#\\]/.test(e.path) &&
@@ -45,9 +57,9 @@ globalThis.KeptPatch = (() => {
     return next;
   }
   function validate(patch,rules) {
-    if(!keys(patch,["schema","revision","upstream","entries","adapters"]) || patch.schema!==1 ||
+    if(!keys(patch,["schema","revision","upstream","entries","adapters"]) || ![1,2].includes(patch.schema) ||
         !Number.isSafeInteger(patch.revision) || patch.revision<1 || !/^[a-f0-9]{40}$/.test(patch.upstream) ||
-        !Array.isArray(patch.entries) || !patch.entries.every(validEntry) || !object(patch.adapters))throw Error("Unsupported rule patch");
+        !Array.isArray(patch.entries) || !patch.entries.every(e=>validEntry(e,patch.schema)) || !object(patch.adapters))throw Error("Unsupported rule patch");
     const ids=new Set();
     for(const e of patch.entries) {
       const id=JSON.stringify([e.host,e.path,e.source]);
@@ -61,5 +73,5 @@ globalThis.KeptPatch = (() => {
     }
     return patch;
   }
-  return {selector,validEntry,validate,adapt};
+  return {selector,validEntry,validate,adapt,exactPath};
 })();

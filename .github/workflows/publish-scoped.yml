@@ -1,0 +1,58 @@
+name: Publish verified scoped rules
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    branches: [main]
+    paths: [withdrawals.json, scoped-signer.json]
+permissions: {}
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    environment: kept-publish
+    runs-on: ubuntu-latest
+    concurrency:
+      group: kept-scoped-publisher
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Check scoped publication policy
+        run: |
+          node check-policy.cjs
+          node --test publisher.test.cjs reports/promotion.test.cjs
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708
+        with:
+          aws-region: ${{ vars.AWS_REGION }}
+          role-to-assume: ${{ vars.KEPT_SIGNER_ROLE_ARN }}
+          role-session-name: kept-rules-publisher
+      - name: Read verified reports
+        env:
+          KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
+        run: python3 -B reports/worker.py verified > "$RUNNER_TEMP/reports.json"
+      - name: Build signed channel from reviewed code
+        env:
+          KEPT_KMS_KEY_ARN: ${{ vars.KEPT_KMS_KEY_ARN }}
+        run: |
+          bash checkout-feed.sh "$RUNNER_TEMP/output" "https://github.com/$GITHUB_REPOSITORY.git"
+          node publish-scoped.cjs "$RUNNER_TEMP/output" "$RUNNER_TEMP/reports.json" "$RUNNER_TEMP/receipt.json"
+      - name: Publish the data commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/output"
+          git add -- signer.json snapshot.json v2
+          if ! git diff --cached --quiet; then
+            git -c user.name=kept-rules -c user.email=kept-rules@users.noreply.github.com commit -m 'Publish verified scoped rules'
+          fi
+          gh auth setup-git
+          git push origin HEAD:refs/heads/scoped-feed
+      - name: Acknowledge committed rules and hold withdrawn reports
+        env:
+          KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
+        run: python3 -B reports/worker.py ack "$RUNNER_TEMP/receipt.json"

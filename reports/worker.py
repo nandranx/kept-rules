@@ -182,6 +182,8 @@ if __name__=="__main__":
         print(db("SELECT kept_private.verified_reports();"))
     elif sys.argv[1]=="ack":
         receipt=json.loads(Path(sys.argv[2]).read_text())
-        db("SELECT kept_private.ack_report(value::bigint,:'revision'::bigint) FROM json_array_elements_text(:'ids'::json);",
-           revision=receipt["revision"],ids=json.dumps(receipt["ids"]))
+        db("""BEGIN;
+              SELECT kept_private.ack_report(value::bigint,:'revision'::bigint) FROM json_array_elements_text(:'ids'::json);
+              SELECT kept_private.hold_report(value::bigint) FROM json_array_elements_text(:'held'::json);
+              COMMIT;""",revision=receipt["revision"],ids=json.dumps(receipt["ids"]),held=json.dumps(receipt["held"]))
     else:raise SystemExit("Unknown operation")

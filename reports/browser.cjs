@@ -75,10 +75,11 @@ function readConsent() {
   const receipts={};
   const yes=cookie('cookieyes-consent');
   if(yes){
-    const pairs=yes.split(',').map(s=>s.split(':')), map=Object.fromEntries(pairs);
+    const rows=yes.split(',').map(s=>s.match(/^([^:]+):(.+)$/));
+    const pairs=rows.filter(Boolean).map(([,key,value])=>[key,value]), map=Object.fromEntries(pairs);
     const flags=['functional','analytics','performance','advertisement'];
     const known=new Set(['consentid','consent','action','necessary','lastRenewedDate',...flags]);
-    if(pairs.length===Object.keys(map).length && pairs.every(([k])=>known.has(k)) && map.action==='yes' && map.necessary==='yes' && map.consent==='no' && flags.every(k=>map[k]==='no'))receipts.CookieYes=flags;
+    if(pairs.length===rows.length && pairs.length===Object.keys(map).length && pairs.every(([k])=>known.has(k)) && map.action==='yes' && map.necessary==='yes' && map.consent==='no' && flags.every(k=>map[k]==='no'))receipts.CookieYes=flags;
   }
   if(cookie('cmplz_banner-status')==='dismissed' && cookie('cmplz_functional')==='allow' &&
     ['preferences','statistics','marketing'].every(k=>cookie('cmplz_'+k)==='deny'))receipts.Complianz=['preferences','statistics','marketing'];
@@ -95,9 +96,9 @@ function readConsent() {
   }
   return receipts;
 }
-async function inspect(page,host,{delay=observationMs,spacing=spacingMs}={}) {
-  const url='https://'+host+'/';
-  const origin=new URL(url).origin;
+async function inspect(page,host,{delay=observationMs,spacing=spacingMs,path='/'}={}) {
+  const url='https://'+host+path;
+  if(new URL(url).hostname!==host || new URL(url).pathname!==path)throw Error('Invalid scan route');
   const start=Date.now();
   const response=await page.goto(url,{waitUntil:'domcontentloaded'}).catch(()=>null);
   if (!response?.ok() || page.url()!==url) return {state:'blocked',reason:'unavailable-route'};
@@ -117,13 +118,15 @@ async function inspect(page,host,{delay=observationMs,spacing=spacingMs}={}) {
     if(!Object.keys(after).length)return {state:'review',reason:'no-minimum-receipt'};
     await pause(Math.max(0,spacing-(Date.now()-start)));
     const reloaded=await page.reload({waitUntil:'domcontentloaded'}).catch(()=>null);
-    if(!reloaded?.ok() || page.url()!==origin+'/')return {state:'blocked',reason:'reload-unavailable'};
+    if(!reloaded?.ok() || page.url()!==url)return {state:'blocked',reason:'reload-unavailable'};
     // No consent action runs on reload. Watch the full delayed-banner window.
     await probe.reset();
     await pause(delay);
     const final=await page.evaluate(readConsent);
     if(!await probe.inspect('hidden',candidate) || await probe.inspect('find') || JSON.stringify(after)!==JSON.stringify(final))return {state:'review',reason:'minimum-did-not-persist'};
-    return {state:'verified',reason:'paired-controls-and-persisted-minimum',parts:candidate.parts,minimumLabel:candidate.minimumLabel,
+    const readers=Object.keys(final);
+    if(readers.length!==1)return {state:'review',reason:'ambiguous-consent-reader'};
+    return {state:'verified',reason:'paired-controls-and-persisted-minimum',route:url,verifiedMode:'minimum',parts:candidate.parts,minimumLabel:candidate.minimumLabel,
       allLabel:candidate.allLabel,receipts:Object.keys(final).sort()};
   }
 }
