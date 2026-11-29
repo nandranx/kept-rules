@@ -3,8 +3,25 @@ on:
   workflow_call:
 permissions: {}
 jobs:
-  publish:
+  delegation:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      active: ${{ steps.policy.outputs.active }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          persist-credentials: false
+      - id: policy
+        run: |
+          node check-policy.cjs
+          if test -f scoped-signer.json; then echo 'active=true' >> "$GITHUB_OUTPUT"; fi
+  publish:
+    needs: delegation
+    if: needs.delegation.outputs.active == 'true'
     environment: kept-publish
     runs-on: ubuntu-latest
     concurrency:
