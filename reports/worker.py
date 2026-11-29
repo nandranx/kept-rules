@@ -148,14 +148,11 @@ def record(result):
 def scan_queue():
     run=os.environ["GITHUB_RUN_ID"]+"."+os.environ.get("GITHUB_RUN_ATTEMPT","1")
     # Runs are serialized. An interrupted claim stays out of the live queue.
-    db("""UPDATE kept_private.issues SET state='review',evidence=:'evidence'::jsonb
-          WHERE state='scanning' AND run_id IS DISTINCT FROM :'run';""",run=run,evidence=json.dumps(record({'state':'review','reason':'interrupted-after-claim'})))
-    blocked=set(db("SELECT hostname FROM kept_private.blocked_sites UNION SELECT hostname FROM kept_private.issues WHERE state='blocked';").splitlines())
+    db("SELECT kept_private.interrupted(:'run',:'evidence'::jsonb);",run=run,evidence=json.dumps(record({'state':'review','reason':'interrupted-after-claim'})))
+    blocked=set(db("SELECT kept_private.blocked_hosts();").splitlines())
     previous=0
     while True:
-        rec=db("""UPDATE kept_private.issues SET state='scanning',run_id=:'run',scanned_at=now()
-         WHERE id=(SELECT id FROM kept_private.issues WHERE state='queued' AND not_before<=now() ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
-         RETURNING json_build_array(id,hostname)::text;""",run=run)
+        rec=db("SELECT kept_private.claim_scan(:'run');",run=run)
         if not rec:break
         issue,host=json.loads(rec)
         old=set(blocked)
@@ -170,30 +167,21 @@ def scan_queue():
             previous=time.monotonic()
         if result.get("state") not in {"verified","review","blocked"}:
             result={"state":"review","reason":"invalid-scan"}
-        db("""UPDATE kept_private.issues SET state=:'state',evidence=:'evidence'::jsonb
-              WHERE id=:'id'::bigint AND state='scanning' AND run_id=:'run';""",state=result["state"],evidence=json.dumps(record(result)),id=issue,run=run)
+        if db("SELECT kept_private.finish_scan(:'id'::bigint,:'run',:'evidence'::jsonb);",id=issue,run=run,evidence=json.dumps(record(result))) != 't':
+            raise RuntimeError('Scan claim expired')
         for h in blocked-old:
-            db("INSERT INTO kept_private.blocked_sites VALUES(:'host') ON CONFLICT DO NOTHING;",host=h)
+            db("SELECT kept_private.block_host(:'host');",host=h)
 
 def queue_status():
-    # Resolve all receipts sharing a finished issue, including reports of known failures.
-    return db("""WITH handled AS (
-        UPDATE kept_private.submissions s SET handled_at=now()
-        FROM kept_private.issues i
-        WHERE s.handled_at IS NULL AND s.issue_id=i.id AND i.state IN ('review','blocked','published')
-        RETURNING 1)
-      SELECT json_build_object(
-        'handled', (SELECT count(*) FROM handled),
-        'scan', EXISTS(SELECT 1 FROM kept_private.issues WHERE state='scanning' OR (state='queued' AND not_before<=now())),
-        'publish', EXISTS(SELECT 1 FROM kept_private.issues WHERE state='verified'));""")
+    return db("SELECT kept_private.work_status();")
 
 if __name__=="__main__":
     if sys.argv[1]=="scan":scan_queue()
     elif sys.argv[1]=="work":print(queue_status())
     elif sys.argv[1]=="verified":
-        print(db("SELECT coalesce(json_agg(json_build_object('id',id,'host',hostname,'evidence',evidence) ORDER BY id),'[]') FROM kept_private.issues WHERE state='verified';"))
+        print(db("SELECT kept_private.verified_reports();"))
     elif sys.argv[1]=="ack":
         receipt=json.loads(Path(sys.argv[2]).read_text())
-        db("""UPDATE kept_private.issues SET state='published',published_revision=:'revision'::bigint
-              WHERE state='verified' AND id IN (SELECT value::bigint FROM json_array_elements_text(:'ids'::json));""",revision=receipt["revision"],ids=json.dumps(receipt["ids"]))
+        db("SELECT kept_private.ack_report(value::bigint,:'revision'::bigint) FROM json_array_elements_text(:'ids'::json);",
+           revision=receipt["revision"],ids=json.dumps(receipt["ids"]))
     else:raise SystemExit("Unknown operation")

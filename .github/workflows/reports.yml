@@ -6,6 +6,7 @@ on:
 permissions: {}
 jobs:
   queue:
+    environment: kept-poll
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -25,6 +26,7 @@ jobs:
           echo "work=$work" >> "$GITHUB_OUTPUT"
 
   scan:
+    environment: kept-scan
     needs: queue
     if: fromJSON(needs.queue.outputs.work).scan
     runs-on: ubuntu-latest
@@ -65,26 +67,3 @@ jobs:
           work=$(python3 -B reports/worker.py work)
           echo "work=$work" >> "$GITHUB_OUTPUT"
 
-  publish_ready:
-    needs: queue
-    if: fromJSON(needs.queue.outputs.work).publish
-    uses: ./.github/workflows/rules.yml
-    with:
-      reports_only: true
-    permissions:
-      contents: write
-    secrets:
-      KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
-      KEPT_SIGNING_KEY: ${{ secrets.KEPT_SIGNING_KEY }}
-
-  publish_new:
-    needs: [queue, scan]
-    if: ${{ !fromJSON(needs.queue.outputs.work).publish && fromJSON(needs.scan.outputs.work || '{}').publish }}
-    uses: ./.github/workflows/rules.yml
-    with:
-      reports_only: true
-    permissions:
-      contents: write
-    secrets:
-      KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
-      KEPT_SIGNING_KEY: ${{ secrets.KEPT_SIGNING_KEY }}
