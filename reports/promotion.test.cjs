@@ -1,7 +1,7 @@
 const fs=require('node:fs'),crypto=require('node:crypto'),os=require('node:os'),path=require('node:path');
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {prepare}=require('./promote.cjs'),{publish,authenticate}=require('../delivery.cjs');
-const {publishReported}=require('../build.cjs');
+const {publishVerified}=require('../build.cjs');
 const parts={root:{attr:'id',value:'cookie-consent'},minimum:{attr:'id',tag:'button',value:'reject-cookies'},all:{attr:'id',tag:'button',value:'accept-cookies'}};
 const evidence={state:'verified',reason:'paired-controls-and-persisted-minimum',parts,minimumLabel:'reject all cookies',allLabel:'accept all cookies',receipts:['CookieYes']};
 const row={id:1,host:'example.org',evidence};
@@ -16,8 +16,13 @@ test('publish a verified report as a signed, reconstructible diff',()=>{
   const file=path.join(tmp,'patch.json'), read=f=>JSON.parse(fs.readFileSync(f));
   try {
     publish(file,privateKey,null,patch);
-    assert.equal(publishReported(file,privateKey,[],rules),true);
-    assert.equal(publishReported(file,privateKey,[],rules),false);
+    const initial=fs.readFileSync(file);
+    assert.equal(publishVerified(file,privateKey,[],[]),false);
+    assert.throws(()=>publishVerified(file,privateKey,[],rules));
+    assert.throws(()=>publishVerified(file,privateKey,[],[{...row,evidence:{...evidence,receipts:[]}}]),/evidence/);
+    assert.deepEqual(fs.readFileSync(file),initial);
+    assert.equal(publishVerified(file,privateKey,[],rows),true);
+    assert.equal(publishVerified(file,privateKey,[],rows),false);
     const diff=read(path.join(tmp,'v2/diffs/2.json'));
     authenticate(diff,privateKey);authenticate(read(file),privateKey);
     assert.equal(JSON.stringify(KeptDiff.apply(patch,JSON.parse(diff.payload))),JSON.stringify(next));

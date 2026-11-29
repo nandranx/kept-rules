@@ -4,6 +4,9 @@ on:
   push:
     paths:
       - 'reports/**'
+      - 'build.cjs'
+      - 'publisher.test.cjs'
+      - '.github/workflows/rules.yml'
       - '.github/workflows/scanner-test.yml'
 permissions:
   contents: read
@@ -14,6 +17,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Test candidate review and publication gates
+        run: node --test publisher.test.cjs reports/promotion.test.cjs
       - name: Verify a delayed closed banner and its refusal after reload
         run: |
           npm ci --prefix reports --ignore-scripts --no-audit --no-fund

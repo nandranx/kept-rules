@@ -2,8 +2,8 @@ const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs"), os=require("node:os"), path=require("node:path"), crypto=require("node:crypto");
 const {execFileSync}=require("node:child_process");
-const {build}=require("./build.cjs");
-test("daily build reflects selector changes and removals, and preserves an unchanged revision",()=>{
+const {entries,reviewCandidates}=require("./build.cjs");
+test("daily upstream and adapter changes produce an unsigned review only",()=>{
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"kept-upstream-"));
   try{
     const dir=path.join(tmp,"rules/autoconsent"),sites=path.join(tmp,"tests/sites");
@@ -15,19 +15,16 @@ test("daily build reflects selector changes and removals, and preserves an uncha
       fs.writeFileSync(path.join(sites,id+".json"),JSON.stringify({cmp:id,tests:[{sites:["https://"+id+".example/"]}]}));
     }
     write("first",".reject");write("second",".deny");
-    execFileSync("git",["init","-q",tmp]);
-    execFileSync("git",["-C",tmp,"-c","user.name=Fixture","-c","user.email=fixture@example.test","commit","--allow-empty","-qm","fixture"]);
-    const {privateKey,publicKey}=crypto.generateKeyPairSync("ec",{namedCurve:"prime256v1"});
-    const dest=path.join(tmp,"patch.json");
-    const reviewed=[...require("./site-rules.json"),...require("./reported-rules.json")];
-    assert.ok(build(tmp,dest,privateKey,{},[]));
-    assert.equal(build(tmp,dest,privateKey,{},[]),false);
-    write("first",".reject-new");fs.unlinkSync(path.join(dir,"second.json"));
-    assert.ok(build(tmp,dest,privateKey,{},[]));
-    const env=JSON.parse(fs.readFileSync(dest)),patch=JSON.parse(env.payload);
-    assert.equal(patch.revision,2);assert.equal(patch.entries[0].minimum,".reject-new");
-    assert.deepEqual(patch.entries.slice(1),reviewed);
-    assert.ok(crypto.verify("sha256",Buffer.from(env.payload),{key:publicKey,dsaEncoding:"ieee-p1363"},Buffer.from(env.signature,"base64")));
+    const previous={schema:1,revision:1,upstream:"a".repeat(40),entries:entries(tmp),adapters:{}};
+    const dest=path.join(tmp,"patch-v1.json"), original=JSON.stringify({payload:JSON.stringify(previous)});
+    fs.writeFileSync(dest,original);
+    assert.deepEqual(reviewCandidates(tmp,previous,{},[]),[]);
+    write("first",".reject-new");write("third",".reject");fs.unlinkSync(path.join(dir,"second.json"));
+    assert.deepEqual(reviewCandidates(tmp,previous,{sample:{root:".new"}},[]).map(c=>c.kind),["changed","new","withdrawn","adapter"]);
+    const output=execFileSync(process.execPath,[path.join(__dirname,"build.cjs"),"--review",tmp,dest],{encoding:"utf8"});
+    assert.ok(JSON.parse(output).candidatesForReview.some(c=>c.host==="first.example"));
+    assert.equal(fs.readFileSync(dest,"utf8"),original);
+    assert.equal(fs.existsSync(path.join(tmp,"v2")),false);
   }finally{fs.rmSync(tmp,{force:true,recursive:true});}
 });
 

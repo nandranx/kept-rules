@@ -29,6 +29,9 @@ jobs:
       - name: Read upstream rule data
         if: ${{ !inputs.reports_only }}
         run: git clone --quiet --depth=1 https://github.com/duckduckgo/autoconsent.git "$RUNNER_TEMP/upstream"
+      - name: List candidate changes awaiting site verification
+        if: ${{ !inputs.reports_only }}
+        run: node build.cjs --review "$RUNNER_TEMP/upstream" patch-v1.json
       - name: Validate publisher
         if: ${{ !inputs.reports_only }}
         run: node --test publisher.test.cjs reports/promotion.test.cjs
@@ -44,19 +47,13 @@ jobs:
       - name: Validate report publication
         if: inputs.reports_only && steps.reports.outputs.ready == 'true'
         run: node --test publisher.test.cjs reports/promotion.test.cjs
-      - name: Build signed patch
-        if: ${{ !inputs.reports_only || steps.reports.outputs.ready == 'true' }}
+      - name: Build signed patch from reload evidence
+        if: steps.reports.outputs.ready == 'true'
         env:
           KEPT_SIGNING_KEY: ${{ secrets.KEPT_SIGNING_KEY }}
-          REPORTS_ONLY: ${{ inputs.reports_only }}
-        run: |
-          if [[ "$REPORTS_ONLY" == true ]]; then
-            node build.cjs --reports-only patch-v1.json
-          else
-            node build.cjs "$RUNNER_TEMP/upstream" patch-v1.json
-          fi
+        run: node build.cjs --publish-verified "$RUNNER_TEMP/verified.json" patch-v1.json
       - name: Publish changed rules
-        if: ${{ !inputs.reports_only || steps.reports.outputs.ready == 'true' }}
+        if: steps.reports.outputs.ready == 'true'
         run: |
           git add -- reported-rules.json patch-v1.json v2/
           if ! git diff --cached --quiet; then

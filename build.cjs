@@ -2,7 +2,7 @@
 const fs=require("node:fs");
 const path=require("node:path");
 const {publish,authenticate}=require("./delivery.cjs");
-const {execFileSync}=require("node:child_process");
+const {prepare}=require("./reports/promote.cjs");
 const schema=fs.existsSync(path.join(__dirname,"patch-format.js"))?"./patch-format.js":"../extension/patch-format.js";
 require(schema);
 const read=file=>JSON.parse(fs.readFileSync(file,"utf8"));
@@ -37,42 +37,49 @@ function entries(upstream){
   }
   return [...found.values()];
 }
-function build(upstream,dest,key,adapters,rules){
-  const siteRules=entries(upstream);
-  if(!siteRules.length)throw Error("Upstream returned no eligible rules");
-  siteRules.push(...read(path.join(__dirname,"site-rules.json")));
-  const reported=path.join(__dirname,"reported-rules.json");
-  if(fs.existsSync(reported))siteRules.push(...read(reported));
-  const commit=execFileSync("git",["-C",upstream,"rev-parse","HEAD"],{encoding:"utf8"}).trim();
-  const envelope=fs.existsSync(dest)?read(dest):null;
-  let old=null;
-  if(envelope){
-    authenticate(envelope,key);
-    old=KeptPatch.validate(JSON.parse(envelope.payload),rules);
+// Candidate selectors are advisory. Only scanner evidence can reach the signing path.
+function reviewCandidates(upstream,previous,adapters,maintained){
+  const imported=entries(upstream);
+  if(!imported.length)throw Error("Upstream returned no eligible rules");
+  const existing=previous.entries.filter(r=>r.source!=="reported-consent");
+  const key=r=>JSON.stringify([r.source,r.host,r.path]);
+  const oldByKey=new Map(existing.map(r=>[key(r),r]));
+  const proposed=[...imported,...maintained], proposedKeys=new Set(proposed.map(key));
+  const changes=[];
+  for(const rule of proposed){
+    const old=oldByKey.get(key(rule));
+    if(JSON.stringify(old)!==JSON.stringify(rule))
+      changes.push({kind:old?"changed":"new",source:rule.source,host:rule.host,path:rule.path});
   }
-  if(old && JSON.stringify([old.entries,old.adapters])===JSON.stringify([siteRules,adapters]))
-    return publish(dest,key,envelope,old);
-  const patch={schema:1,revision:(old?.revision||0)+1,upstream:commit,entries:siteRules,adapters};
-  KeptPatch.validate(patch,rules);
-  return publish(dest,key,envelope,patch);
+  for(const old of existing)if(!proposedKeys.has(key(old)))
+    changes.push({kind:"withdrawn",source:old.source,host:old.host,path:old.path});
+  for(const id of new Set([...Object.keys(previous.adapters),...Object.keys(adapters)]))
+    if(JSON.stringify(previous.adapters[id])!==JSON.stringify(adapters[id]))changes.push({kind:"adapter",id});
+  return changes;
 }
-function publishReported(dest,key,rules,reported) {
+function publishVerified(dest,key,rules,rows) {
   const envelope=read(dest);
   authenticate(envelope,key);
   const previous=KeptPatch.validate(JSON.parse(envelope.payload),rules);
-  const entries=previous.entries.filter(entry=>entry.source!=="reported-consent").concat(reported);
-  if(JSON.stringify(entries)===JSON.stringify(previous.entries))return false;
-  const next={...previous,revision:previous.revision+1,entries};
+  const reported=previous.entries.filter(entry=>entry.source==="reported-consent");
+  const verified=prepare(rows,reported);
+  if(!verified.ids.length)return false;
+  const updated=previous.entries.filter(entry=>entry.source!=="reported-consent").concat(verified.rules);
+  if(JSON.stringify(updated)===JSON.stringify(previous.entries))return false;
+  const next={...previous,revision:previous.revision+1,entries:updated};
   KeptPatch.validate(next,rules);
   return publish(dest,key,envelope,next);
 }
 if(require.main===module){
-  const [upstream,dest]=process.argv.slice(2);
-  const key=process.env.KEPT_SIGNING_KEY || fs.readFileSync(process.env.KEPT_SIGNING_KEY_FILE);
-  const adapters=read(path.join(__dirname,"adapters.json")), rules=read(fs.existsSync(path.join(__dirname,"adapter-slots.json"))?path.join(__dirname,"adapter-slots.json"):path.join(__dirname,"../extension/data/rules.json"));
-  const changed=upstream==="--reports-only"
-    ? publishReported(dest,key,rules,read(path.join(__dirname,"reported-rules.json")))
-    : build(upstream,dest,key,adapters,rules);
-  console.log(changed?"Signed updated rules":"No rule changes");
+  const [mode,input,dest]=process.argv.slice(2);
+  if(mode==="--review"){
+    const changes=reviewCandidates(input,JSON.parse(read(dest).payload),read(path.join(__dirname,"adapters.json")),read(path.join(__dirname,"site-rules.json")));
+    console.log(JSON.stringify({candidatesForReview:changes},null,2));
+  }else if(mode==="--publish-verified"){
+    const key=process.env.KEPT_SIGNING_KEY || fs.readFileSync(process.env.KEPT_SIGNING_KEY_FILE);
+    const rules=read(fs.existsSync(path.join(__dirname,"adapter-slots.json"))?path.join(__dirname,"adapter-slots.json"):path.join(__dirname,"../extension/data/rules.json"));
+    const changed=publishVerified(dest,key,rules,read(input));
+    console.log(changed?"Signed verified rules":"No verified rule changes");
+  }else throw Error("Use --review or --publish-verified");
 }
-module.exports={entries,build,publishReported};
+module.exports={entries,reviewCandidates,publishVerified};

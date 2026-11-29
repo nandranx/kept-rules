@@ -21,7 +21,8 @@ module.exports={prepare};
 if(require.main===module){
   const [action,file,target]=process.argv.slice(2),read=f=>JSON.parse(fs.readFileSync(f));
   if(action==='prepare'){
-    const {rules,ids}=prepare(read(file),read('reported-rules.json'));
+    const previous=JSON.parse(read('patch-v1.json').payload);
+    const {rules,ids}=prepare(read(file),previous.entries.filter(r=>r.source==='reported-consent'));
     fs.writeFileSync('reported-rules.json',JSON.stringify(rules,null,2)+'\n');
     fs.writeFileSync(target,JSON.stringify({ids}));
     console.log(ids.length ? 'true' : 'false');
