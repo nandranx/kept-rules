@@ -15,6 +15,7 @@ const fields=JSON.parse(cert.payload),publicKey=signer.publicKey.export({format:
 if(fields.kind!=='kept-scoped-signer-v1' || fields.url!==KeptChannel.scopedUrl ||
    fields.publicKey?.x!==publicKey.x || fields.publicKey?.y!==publicKey.y)throw Error('Signer does not match reviewed delegation');
 const outputCert=path.join(output,'signer.json');
+if(fs.existsSync(outputCert)!==fs.existsSync(path.join(output,'snapshot.json')))throw Error('Incomplete scoped feed');
 if(fs.existsSync(outputCert) && JSON.stringify(read(outputCert))!==JSON.stringify(cert))throw Error('Unexpected existing signer');
 const result=publishVerified(path.join(output,'snapshot.json'),signer,read(path.join(__dirname,'adapter-slots.json')),read(reportFile),
   read(path.join(__dirname,'withdrawals.json')),{envelope:read(path.join(__dirname,'patch-v1.json')),publicKey:legacyKey});

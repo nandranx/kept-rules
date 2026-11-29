@@ -68,8 +68,8 @@ function publishVerified(dest,key,rules,rows,withdrawals=[],bootstrap=null) {
   const changed=!exists || JSON.stringify(entries)!==JSON.stringify(previous.entries);
   const next=changed?{...previous,schema:2,revision:previous.revision+1,entries}:previous;
   KeptPatch.validate(next,rules);
-  if(changed)publish(dest,key,exists?envelope:null,next);
-  return {changed,ids,held,revision:next.revision};
+  const written=publish(dest,key,exists?envelope:null,next);
+  return {changed:written,ids,held,revision:next.revision};
 }
 // Legacy clients can represent removals. Never place scoped additions in their feed.
 function withdrawLegacy(dest,key,rules,withdrawals){
