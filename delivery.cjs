@@ -7,12 +7,11 @@ function digest(payload) {
   return crypto.createHash("sha256").update(payload).digest("hex");
 }
 function sign(payload, key) {
-  if(typeof key.sign==="function")return {payload,signature:key.sign(payload).toString("base64")};
   return {payload, signature:crypto.sign("sha256",Buffer.from(payload),{key,dsaEncoding:"ieee-p1363"}).toString("base64")};
 }
 function authenticate(envelope, key) {
   if (!crypto.verify("sha256",Buffer.from(envelope.payload),
-      {key:key.publicKey || (key.type==="public" ? key : crypto.createPublicKey(key)),dsaEncoding:"ieee-p1363"},Buffer.from(envelope.signature,"base64"))) throw Error("Invalid published signature");
+      {key:key.type==="public" ? key : crypto.createPublicKey(key),dsaEncoding:"ieee-p1363"},Buffer.from(envelope.signature,"base64"))) throw Error("Invalid published signature");
 }
 function encode(previous, next) {
   const indices = new Map(previous.map((row,i) => [JSON.stringify(row),i]));

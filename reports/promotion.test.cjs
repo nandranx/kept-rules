@@ -2,7 +2,6 @@ const fs=require('node:fs'),crypto=require('node:crypto'),os=require('node:os'),
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {prepare}=require('./promote.cjs'),{publish,authenticate}=require('../delivery.cjs');
 const {publishVerified,withdrawLegacy}=require('../build.cjs');
-const {rawSignature}=require('../kms.cjs');
 const parts={root:{attr:'id',value:'cookie-consent'},minimum:{attr:'id',tag:'button',value:'reject-cookies'},all:{attr:'id',tag:'button',value:'accept-cookies'}};
 const evidence={state:'verified',reason:'paired-controls-and-persisted-minimum',parts,minimumLabel:'reject all cookies',
   allLabel:'accept all cookies',receipts:['CookieYes'],route:'https://example.org/path',verifiedMode:'minimum'};
@@ -18,7 +17,7 @@ test('authenticated bootstrap, scoped promotion and withdrawal preserve the lega
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'kept-withdrawal-'));t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
   const file=path.join(tmp,'scoped/snapshot.json'), old=path.join(tmp,'legacy/patch-v1.json');
   const root=crypto.generateKeyPairSync('ec',{namedCurve:'prime256v1'}), online=crypto.generateKeyPairSync('ec',{namedCurve:'prime256v1'});
-  const signer={publicKey:online.publicKey,sign:payload=>rawSignature(crypto.sign('sha256',Buffer.from(payload),online.privateKey))};
+  const signer=online.privateKey;
   publish(old,root.privateKey,null,patch);
   const bootstrap={publicKey:root.publicKey,envelope:read(old)};
   assert.throws(()=>publishVerified(file,signer,[],[],[],{...bootstrap,publicKey:online.publicKey}),/signature/);

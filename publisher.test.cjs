@@ -67,34 +67,21 @@ test("transport preserves the legacy envelope, publishes a stable head and encod
   }finally{fs.rmSync(tmp,{recursive:true,force:true});}
 });
 
-test('the production KMS adapter signs digests, verifies the returned signature and rejects a mismatched key',t=>{
-  const {kmsSigner}=require('./kms.cjs');
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'kept-kms-'));
-  t.after(()=>fs.rmSync(tmp,{force:true,recursive:true}));
-  const pair=crypto.generateKeyPairSync('ec',{namedCurve:'prime256v1'});
-  const arn='arn:aws:kms:us-west-1:000000000000:key/test';
-  const file=path.join(tmp,'aws');
-  const publicData=pair.publicKey.export({type:'spki',format:'der'}).toString('base64');
-  const key=path.join(tmp,'test.pem');
-  fs.writeFileSync(key,pair.privateKey.export({type:'pkcs8',format:'pem'}),{mode:0o600});
-  fs.writeFileSync(file,[
-    '#!/usr/bin/env node',
-    "const {execFileSync}=require('node:child_process');",
-    'const args=process.argv.slice(2), value=k=>args[args.indexOf(k)+1];',
-    'const arn='+JSON.stringify(arn)+';',
-    'let result;',
-    'if(args[1]==="describe-key")result={KeyMetadata:{Arn:arn,Origin:"AWS_KMS",KeySpec:"ECC_NIST_P256",KeyUsage:"SIGN_VERIFY",KeyState:"Enabled"}};',
-    'else if(args[1]==="get-public-key")result={PublicKey:'+JSON.stringify(publicData)+'};',
-    'else if(args[1]==="sign" && value("--key-id")===arn && value("--signing-algorithm")==="ECDSA_SHA_256" && value("--message-type")==="DIGEST"){',
-    ' const digest=Buffer.from(value("--message"),"base64");if(digest.length!==32)process.exit(1);',
-    ' result={KeyId:arn,Signature:execFileSync("openssl",["pkeyutl","-sign","-inkey",'+JSON.stringify(key)+'],{input:digest}).toString("base64")};',
-    '}else process.exit(1);',
-    'console.log(JSON.stringify(result));'
-  ].join('\n'),{mode:0o700});
-  const oldPath=process.env.PATH;process.env.PATH=tmp+path.delimiter+oldPath;
-  try{
-    const signer=kmsSigner(arn),payload='Kept publisher fixture';
-    assert.ok(crypto.verify('sha256',Buffer.from(payload),{key:pair.publicKey,dsaEncoding:'ieee-p1363'},signer.sign(payload)));
-    assert.throws(()=>kmsSigner(arn+'-other'),/key ARN/);
-  }finally{process.env.PATH=oldPath;}
+test('manual publication requires the delegated P-256 key and a certificate from the offline root',()=>{
+  const {publicationKey}=require('./delegation.cjs');
+  const {sign,authenticate}=require('./delivery.cjs');
+  const pair=()=>crypto.generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+  const root=pair(),scoped=pair(),other=pair();
+  const pem=key=>key.privateKey.export({format:'pem',type:'pkcs8'});
+  const jwk=key=>key.publicKey.export({format:'jwk'});
+  const channel={publicKey:jwk(root),scopedUrl:'https://example.org/scoped/v2/head.json'};
+  const payload={kind:'kept-scoped-signer-v1',url:channel.scopedUrl,publicKey:jwk(scoped)};
+  const cert=sign(JSON.stringify(payload),root.privateKey);
+  const key=publicationKey(pem(scoped),cert,channel);
+  authenticate(sign('verified rules',key),scoped.publicKey);
+  assert.throws(()=>publicationKey(undefined,cert,channel),/Missing scoped/);
+  assert.throws(()=>publicationKey(pem(other),cert,channel),/differs/);
+  assert.throws(()=>publicationKey(pem(scoped),sign(cert.payload,other.privateKey),channel),/signature/);
+  assert.throws(()=>publicationKey(pem(root),sign(JSON.stringify({...payload,publicKey:jwk(root)}),root.privateKey),channel),/legacy root/);
+  assert.throws(()=>publicationKey(pem(scoped),cert,{...channel,scopedUrl:'https://other.example/'}),/delegation/);
 });

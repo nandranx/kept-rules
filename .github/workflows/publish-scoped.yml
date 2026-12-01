@@ -1,27 +1,10 @@
-name: Publish verified scoped rules
+name: Create and publish Kept rules
 on:
-  workflow_call:
+  workflow_dispatch:
 permissions: {}
 jobs:
-  delegation:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    outputs:
-      active: ${{ steps.policy.outputs.active }}
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: main
-          persist-credentials: false
-      - id: policy
-        run: |
-          node check-policy.cjs
-          if test -f scoped-signer.json; then echo 'active=true' >> "$GITHUB_OUTPUT"; fi
   publish:
-    needs: delegation
-    if: needs.delegation.outputs.active == 'true'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     environment: kept-publish
     runs-on: ubuntu-latest
     concurrency:
@@ -29,7 +12,6 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: write
-      id-token: write
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -39,21 +21,16 @@ jobs:
         run: |
           node check-policy.cjs
           node --test publisher.test.cjs reports/promotion.test.cjs
-      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708
-        with:
-          aws-region: ${{ vars.AWS_REGION }}
-          role-to-assume: ${{ vars.KEPT_SIGNER_ROLE_ARN }}
-          role-session-name: kept-rules-publisher
       - name: Read verified reports
         env:
           KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
         run: python3 -B reports/worker.py verified > "$RUNNER_TEMP/reports.json"
-      - name: Build signed channel from reviewed code
+      - name: Load the published feed
+        run: bash checkout-feed.sh "$RUNNER_TEMP/output" "https://github.com/$GITHUB_REPOSITORY.git"
+      - name: Create and sign verified rules
         env:
-          KEPT_KMS_KEY_ARN: ${{ vars.KEPT_KMS_KEY_ARN }}
-        run: |
-          bash checkout-feed.sh "$RUNNER_TEMP/output" "https://github.com/$GITHUB_REPOSITORY.git"
-          node publish-scoped.cjs "$RUNNER_TEMP/output" "$RUNNER_TEMP/reports.json" "$RUNNER_TEMP/receipt.json"
+          KEPT_SCOPED_SIGNING_KEY: ${{ secrets.KEPT_SCOPED_SIGNING_KEY }}
+        run: node publish-scoped.cjs "$RUNNER_TEMP/output" "$RUNNER_TEMP/reports.json" "$RUNNER_TEMP/receipt.json"
       - name: Publish the data commit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -69,3 +46,7 @@ jobs:
         env:
           KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
         run: python3 -B reports/worker.py ack "$RUNNER_TEMP/receipt.json"
+      - name: Summarize publication
+        run: |
+          jq -r '"Revision \(.revision). " + (if .changed then "Feed updated." else "No feed changes." end) +
+            " Reports acknowledged: \(.ids|length). Held for review: \(.held|length)."' "$RUNNER_TEMP/receipt.json" >> "$GITHUB_STEP_SUMMARY"

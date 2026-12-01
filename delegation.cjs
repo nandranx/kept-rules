@@ -10,4 +10,17 @@ function delegation(channel,publicKey,baseline){
   return {kind:'kept-scoped-signer-v1',url:channel.scopedUrl,publicKey,
     legacyEntries:patch.entries.map(hash),legacyAdapters:hash(patch.adapters)};
 }
-module.exports={delegation};
+function publicationKey(pem,certificate,channel) {
+  const root=crypto.createPublicKey({key:channel.publicKey,format:'jwk'});
+  authenticate(certificate,root);
+  const policy=JSON.parse(certificate.payload);
+  if(policy.kind!=='kept-scoped-signer-v1' || policy.url!==channel.scopedUrl || policy.publicKey?.d ||
+     policy.publicKey?.kty!=='EC' || policy.publicKey.crv!=='P-256')throw Error('Invalid scoped signer delegation');
+  const expected=crypto.createPublicKey({key:policy.publicKey,format:'jwk'});
+  if(expected.equals(root))throw Error('The legacy root cannot be the publishing key');
+  if(!pem)throw Error('Missing scoped signing key');
+  const key=crypto.createPrivateKey(pem);
+  if(!crypto.createPublicKey(key).equals(expected))throw Error('Signing key differs from the reviewed delegation');
+  return key;
+}
+module.exports={delegation,publicationKey};
