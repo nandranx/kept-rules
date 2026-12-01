@@ -1,0 +1,52 @@
+name: Create and publish Kept rules
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    environment: kept-publish
+    runs-on: ubuntu-latest
+    concurrency:
+      group: kept-scoped-publisher
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Check scoped publication policy
+        run: |
+          node check-policy.cjs
+          node --test publisher.test.cjs reports/promotion.test.cjs
+      - name: Read verified reports
+        env:
+          KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
+        run: python3 -B reports/worker.py verified > "$RUNNER_TEMP/reports.json"
+      - name: Load the published feed
+        run: bash checkout-feed.sh "$RUNNER_TEMP/output" "https://github.com/$GITHUB_REPOSITORY.git"
+      - name: Create and sign verified rules
+        env:
+          KEPT_SCOPED_SIGNING_KEY: ${{ secrets.KEPT_SCOPED_SIGNING_KEY }}
+        run: node publish-scoped.cjs "$RUNNER_TEMP/output" "$RUNNER_TEMP/reports.json" "$RUNNER_TEMP/receipt.json"
+      - name: Publish the data commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/output"
+          git add -- signer.json snapshot.json v2
+          if ! git diff --cached --quiet; then
+            git -c user.name=kept-rules -c user.email=kept-rules@users.noreply.github.com commit -m 'Publish verified scoped rules'
+          fi
+          gh auth setup-git
+          git push origin HEAD:refs/heads/scoped-feed
+      - name: Acknowledge committed rules and hold withdrawn reports
+        env:
+          KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
+        run: python3 -B reports/worker.py ack "$RUNNER_TEMP/receipt.json"
+      - name: Summarize publication
+        run: |
+          jq -r '"Revision \(.revision). " + (if .changed then "Feed updated." else "No feed changes." end) +
+            " Reports acknowledged: \(.ids|length). Held for review: \(.held|length)."' "$RUNNER_TEMP/receipt.json" >> "$GITHUB_STEP_SUMMARY"

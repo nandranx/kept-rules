@@ -35,8 +35,6 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
-    outputs:
-      work: ${{ steps.finish.outputs.work }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -60,10 +58,3 @@ jobs:
         env:
           KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
         run: python3 -B reports/worker.py scan
-      - id: finish
-        env:
-          KEPT_QUEUE_URL: ${{ secrets.KEPT_QUEUE_URL }}
-        run: |
-          work=$(python3 -B reports/worker.py work)
-          echo "work=$work" >> "$GITHUB_OUTPUT"
-

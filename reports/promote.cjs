@@ -1,34 +1,35 @@
 'use strict';
-const fs=require('node:fs'), path=require('node:path');
-const p=require('./patterns.js');
+const patterns=require('./patterns.js');
+const fs=require('node:fs'),path=require('node:path');
 require(fs.existsSync(path.join(__dirname,'../patch-format.js'))?'../patch-format.js':'../../extension/patch-format.js');
-const readers=new Set(['CookieYes','Cookiebot','Complianz','OneTrust']);
+const readerIds={CookieYes:'cookieyes',Cookiebot:'cookiebot',Complianz:'complianz',OneTrust:'onetrust'};
+const identity=rule=>JSON.stringify([rule.source,rule.host,rule.path]);
 
-function prepare(rows,existing) {
-  const rules=new Map(existing.map(r=>[r.host,r])), ids=[];
-  for(const {id,host,evidence} of rows) {
-    if(!Number.isSafeInteger(id) || id<=0 || evidence?.state!=='verified' ||
-       evidence.reason!=='paired-controls-and-persisted-minimum' || !p.negative.includes(evidence.minimumLabel) ||
-       !p.positive.includes(evidence.allLabel) || !Array.isArray(evidence.receipts) || !evidence.receipts.length ||
-       !evidence.receipts.every(name=>readers.has(name))) throw Error('Invalid verification evidence');
-    const rule=p.build(host,evidence.parts);
-    if(!rule || !KeptPatch.validEntry(rule))throw Error('Invalid verified rule');
-    rules.set(host,rule);ids.push(id);
+function prepare(rows,existing,withdrawals=[]) {
+  const removed=new Set();
+  for(const rule of withdrawals){
+    if(typeof rule.reason!=='string' || !rule.reason.trim() || !KeptPatch.exactPath(rule.path) ||
+       !KeptPatch.validEntry({source:rule.source,host:rule.host,path:rule.path,root:'.notice',signature:'.notice',minimum:'.reject',all:'.accept'}))
+      throw Error('Invalid withdrawal identity or reason');
+    removed.add(identity(rule));
   }
-  return {rules:[...rules.values()].sort((a,b)=>a.host.localeCompare(b.host)),ids};
+  const rules=new Map(existing.filter(rule=>!removed.has(identity(rule))).map(rule=>[identity(rule),rule]));
+  const ids=[],held=[];
+  for(const {id,host,evidence} of rows){
+    if(!Number.isSafeInteger(id) || id<=0)throw Error('Invalid queue identity');
+    if(evidence?.state!=='verified' || evidence.reason!=='paired-controls-and-persisted-minimum' ||
+       !patterns.negative.includes(evidence.minimumLabel) || !patterns.positive.includes(evidence.allLabel) ||
+       evidence.receipts?.length!==1 || !Object.hasOwn(readerIds,evidence.receipts[0]) ||
+       !URL.canParse(evidence.route) || evidence.verifiedMode!=='minimum'){held.push(id);continue;}
+    const url=new URL(evidence.route), selectors=patterns.build(host,evidence.parts);
+    if(url.origin!=='https://'+host || url.href!==url.origin+url.pathname || !KeptPatch.exactPath(url.pathname) ||
+       !selectors){held.push(id);continue;}
+    const rule={...selectors,path:url.pathname,scope:{pathMatch:'exact',verifiedModes:['minimum'],receiptReader:readerIds[evidence.receipts[0]]}};
+    if(!KeptPatch.validEntry(rule,2)){held.push(id);continue;}
+    if(removed.has(identity(rule))){held.push(id);continue;}
+    rules.set(identity(rule),rule);
+    ids.push(id);
+  }
+  return {rules:[...rules.values()],ids,held};
 }
 module.exports={prepare};
-if(require.main===module){
-  const [action,file,target]=process.argv.slice(2),read=f=>JSON.parse(fs.readFileSync(f));
-  if(action==='prepare'){
-    const previous=JSON.parse(read('patch-v1.json').payload);
-    const {rules,ids}=prepare(read(file),previous.entries.filter(r=>r.source==='reported-consent'));
-    fs.writeFileSync('reported-rules.json',JSON.stringify(rules,null,2)+'\n');
-    fs.writeFileSync(target,JSON.stringify({ids}));
-    console.log(ids.length ? 'true' : 'false');
-  } else if(action==='receipt'){
-    const ack=read(file), patch=JSON.parse(read('patch-v1.json').payload);
-    for(const rule of read('reported-rules.json'))if(!patch.entries.some(r=>JSON.stringify(r)===JSON.stringify(rule)))throw Error('Published snapshot lacks a verified rule');
-    fs.writeFileSync(file,JSON.stringify({...ack,revision:patch.revision}));
-  } else throw Error('Unknown operation');
-}

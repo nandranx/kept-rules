@@ -66,3 +66,22 @@ test("transport preserves the legacy envelope, publishes a stable head and encod
     assert.throws(()=>KeptDiff.apply(patch,{...diff,entries:[[2,3]]}),/range/);
   }finally{fs.rmSync(tmp,{recursive:true,force:true});}
 });
+
+test('manual publication requires the delegated P-256 key and a certificate from the offline root',()=>{
+  const {publicationKey}=require('./delegation.cjs');
+  const {sign,authenticate}=require('./delivery.cjs');
+  const pair=()=>crypto.generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+  const root=pair(),scoped=pair(),other=pair();
+  const pem=key=>key.privateKey.export({format:'pem',type:'pkcs8'});
+  const jwk=key=>key.publicKey.export({format:'jwk'});
+  const channel={publicKey:jwk(root),scopedUrl:'https://example.org/scoped/v2/head.json'};
+  const payload={kind:'kept-scoped-signer-v1',url:channel.scopedUrl,publicKey:jwk(scoped)};
+  const cert=sign(JSON.stringify(payload),root.privateKey);
+  const key=publicationKey(pem(scoped),cert,channel);
+  authenticate(sign('verified rules',key),scoped.publicKey);
+  assert.throws(()=>publicationKey(undefined,cert,channel),/Missing scoped/);
+  assert.throws(()=>publicationKey(pem(other),cert,channel),/differs/);
+  assert.throws(()=>publicationKey(pem(scoped),sign(cert.payload,other.privateKey),channel),/signature/);
+  assert.throws(()=>publicationKey(pem(root),sign(JSON.stringify({...payload,publicKey:jwk(root)}),root.privateKey),channel),/legacy root/);
+  assert.throws(()=>publicationKey(pem(scoped),cert,{...channel,scopedUrl:'https://other.example/'}),/delegation/);
+});
